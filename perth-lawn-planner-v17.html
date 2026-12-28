@@ -1,0 +1,2026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Perth Lawn Planner</title>
+<link id="dynamicFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2322c55e%22/%3E%3Crect x=%226%22 y=%2238%22 width=%2252%22 height=%2220%22 rx=%225%22 fill=%22%230f172a%22/%3E%3Ctext x=%2232%22 y=%2252%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-family=%22sans-serif%22 font-size=%2213%22 font-weight=%22800%22%3EPGR%3C/text%3E%3C/svg%3E" />
+<link id="appleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2322c55e%22/%3E%3Crect x=%226%22 y=%2238%22 width=%2252%22 height=%2220%22 rx=%225%22 fill=%22%230f172a%22/%3E%3Ctext x=%2232%22 y=%2252%22 text-anchor=%22middle%22 fill=%22%23fff%22 font-family=%22sans-serif%22 font-size=%2213%22 font-weight=%22800%22%3EPGR%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0f1712;
+    --panel: #17221b;
+    --panel-2: #1e2d24;
+    --text: #eef5f0;
+    --muted: #9fb2a5;
+    --accent: #4ade80;
+    --accent-2: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --info: #38bdf8;
+    --border: #2c3f33;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    z-index: 40;
+    background: rgba(15, 23, 18, 0.96);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  }
+  .header-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sub {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  button.tab-btn {
+    background: var(--panel);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 6px 4px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button.tab-btn.active {
+    background: var(--accent-2);
+    color: #07130b;
+    border-color: var(--accent);
+  }
+  main {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: calc(104px + env(safe-area-inset-top, 0px)) 14px 48px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .card h2, .card h3 {
+    margin: 0 0 8px;
+    font-size: 0.98rem;
+  }
+  .kpi {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .pill.ok { color: #86efac; border-color: #166534; background: #052e16; }
+  .pill.warn { color: #fde68a; border-color: #92400e; background: #451a03; }
+  .pill.danger { color: #fca5a5; border-color: #991b1b; background: #450a0a; }
+  .pill.info { color: #7dd3fc; border-color: #075985; background: #082f49; }
+  label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin: 8px 0 4px;
+  }
+  input, select, textarea {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.9rem;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  button.btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  button.btn.primary {
+    background: var(--accent-2);
+    color: #06130b;
+    border-color: var(--accent);
+  }
+  button.btn.small {
+    padding: 5px 9px;
+    font-size: 0.78rem;
+  }
+  .alert {
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin: 8px 0;
+    font-size: 0.84rem;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .alert.warn { border-color: #b45309; background: rgba(180, 83, 9, 0.16); color: #fde68a; }
+  .alert.danger { border-color: #b91c1c; background: rgba(185, 28, 28, 0.18); color: #fecaca; }
+  .alert.ok { border-color: #15803d; background: rgba(21, 128, 61, 0.18); color: #bbf7d0; }
+  .alert.info { border-color: #0369a1; background: rgba(3, 105, 161, 0.18); color: #bae6fd; }
+  .forecast-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+  }
+  .day-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px;
+    font-size: 0.79rem;
+  }
+  .day-box.tl-good { border-left: 4px solid #22c55e; }
+  .day-box.tl-ok   { border-left: 4px solid #f59e0b; }
+  .day-box.tl-bad  { border-left: 4px solid #ef4444; }
+  .tl-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .tl-dot.good { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+  .tl-dot.ok   { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+  .tl-dot.bad  { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    width: 100%;
+    max-width: 440px;
+  }
+  .batch-item, .rem-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    margin-bottom: 7px;
+    font-size: 0.83rem;
+  }
+  .rem-item.due-soon { border-color: #b45309; background: rgba(180, 83, 9, 0.14); }
+  .rem-item.overdue  { border-color: #b91c1c; background: rgba(185, 28, 28, 0.16); }
+  .muted { color: var(--muted); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .progress-wrap {
+    width: 100%;
+    height: 9px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0 6px;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent-2), var(--accent));
+    transition: width 0.25s ease;
+  }
+  .progress-fill.warn { background: linear-gradient(90deg, #d97706, var(--warn)); }
+  .progress-fill.danger { background: linear-gradient(90deg, #dc2626, var(--danger)); }
+  .gdd-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .brand-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .gdd-top-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .gdd-sub-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .mow-pair-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .curve-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .curve-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    min-height: 250px;
+  }
+  .gdd-curve-svg {
+    width: 100%;
+    height: 100%;
+    min-height: 250px;
+    display: block;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  @media (orientation: landscape) and (min-width: 700px) {
+    .gdd-top-row {
+      grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+      align-items: stretch;
+    }
+    .curve-wrap, .gdd-curve-svg {
+      min-height: 290px;
+    }
+  }
+  @media (max-width: 640px) {
+    .mow-pair-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand-row">
+      <span class="brand-badge" title="PGR Lawn Mower Logo" style="padding:0;overflow:hidden;border:none;background:transparent;">
+        <svg width="32" height="32" viewBox="0 0 64 64" role="img" aria-label="PGR Lawn Mower Logo" style="display:block;border-radius:7px;">
+          <defs>
+            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#60a5fa"/>
+              <stop offset="100%" stop-color="#fef08a"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="12" fill="url(#skyGrad)"/>
+          <path d="M0 36 Q32 30 64 36 L64 64 L0 64 Z" fill="#22c55e"/>
+          <path d="M22 64 L28 36 L36 36 L42 64 Z" fill="#4ade80"/>
+          <path d="M24 12 L20 34 M40 12 L44 34 M23 13 L41 13" stroke="#334155" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+          <rect x="19" y="28" width="26" height="14" rx="6" fill="#16a34a" stroke="#0f172a" stroke-width="2"/>
+          <rect x="25" y="25" width="14" height="7" rx="3" fill="#f97316" stroke="#0f172a" stroke-width="1.8"/>
+          <circle cx="19" cy="43" r="5" fill="#1e293b" stroke="#0f172a" stroke-width="1.8"/>
+          <circle cx="45" cy="43" r="5" fill="#1e293b" stroke="#0f172a" stroke-width="1.8"/>
+          <rect x="6" y="45" width="52" height="16" rx="4" fill="#0f172a" fill-opacity="0.82"/>
+          <text x="32" y="57" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="11.5" font-weight="800" letter-spacing="1">PGR</text>
+        </svg>
+      </span>
+      <div style="min-width:0;">
+        <h1>Perth Lawn Planner</h1>
+        <div class="sub">162m&sup2; (Front 130m&sup2; &bull; Back 32m&sup2;) &bull; Water: Wed &amp; Sat AM</div>
+      </div>
+    </div>
+    <nav>
+      <button class="tab-btn active" data-tab="gdd">GDD &amp; Due</button>
+      <button class="tab-btn" data-tab="mix">Mix &amp; Log</button>
+      <button class="tab-btn" data-tab="program">Program</button>
+      <button class="tab-btn" data-tab="stock">Shed Stock</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- TAB 1: GDD & DUE -->
+  <section id="tab-gdd" class="tab-panel active">
+    <div class="gdd-top-row">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="pill info">PGR: Astro 120 ME</span>
+          <span id="gddStatusPill" class="pill ok">Tracking</span>
+        </div>
+        <div class="row" style="justify-content:space-between;align-items:baseline;margin-top:6px;">
+          <div class="kpi" id="gddCurrent">0 GDD</div>
+          <span class="mono sub" id="gddPctText">0%</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-fill" id="gddProgressBar"></div>
+        </div>
+        <div class="gdd-meta">
+          <span id="gddRemainingText">58 GDD to target</span>
+          <span id="gddEtaText">ETA: --</span>
+        </div>
+        <div class="sub" id="gddTargetText">Target: 200 GDD (base 10&deg;C) &bull; Last PGR: --</div>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn small primary" id="manualPgrBtn">Log PGR App (Reset)</button>
+          <button class="btn small" id="setGddTargetBtn">Set GDD Target</button>
+          <button class="btn small" id="refreshWeatherBtn">Refresh Open-Meteo</button>
+        </div>
+      </div>
+
+      <div class="card curve-card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <h2 style="margin:0;">PGR Suppression &amp; Rebound Curve</h2>
+          <span class="sub" id="gddCurveLegend">Peak Suppression &rarr; Wear-off (<span id="gddCurveTargetSpan">200</span> GDD) &rarr; Rebound</span>
+        </div>
+        <div class="curve-wrap">
+          <svg id="gddCurveSvg" viewBox="0 0 760 290" preserveAspectRatio="none" class="gdd-curve-svg"></svg>
+        </div>
+        <div class="row" style="margin-top:8px;gap:14px;font-size:0.75rem;color:var(--muted);">
+          <span><strong style="color:#4ade80;">&mdash;</strong> Active PGR Suppression</span>
+          <span><strong style="color:#f59e0b;">--</strong> Wear-off &amp; Rebound Surge</span>
+          <span><strong style="color:#38bdf8;">&bull;</strong> Today / Current GDD</span>
+          <span><strong style="color:#ef4444;">&brvbar;</strong> <span id="gddLegendTargetSpan">200</span> GDD Target</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="gdd-sub-grid">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <h2 style="margin:0;">Due &amp; Upcoming Tasks</h2>
+          <button class="btn small" onclick="openReminderModal()">+ Reminder</button>
+        </div>
+        <div id="dueList"></div>
+      </div>
+
+      <div class="mow-pair-grid">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <span class="pill">Front Lawn (130m&sup2;)</span>
+            <span id="frontMowBadge" class="pill">As Req</span>
+          </div>
+          <div style="margin-top:8px;font-weight:700;" id="frontLastText">Last: --</div>
+          <div class="sub" id="frontNextText">Next: As required</div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn small primary" onclick="mowToday('front')">Mowed Today</button>
+            <button class="btn small" onclick="openMowModal('front')">Log / Schedule</button>
+            <button class="btn small" onclick="sendMowToIcs('front')" title="Add Front Lawn mowing to Apple Calendar">&#128197; iCal</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <span class="pill">Back Lawn (32m&sup2;)</span>
+            <span id="backMowBadge" class="pill">As Req</span>
+          </div>
+          <div style="margin-top:8px;font-weight:700;" id="backLastText">Last: --</div>
+          <div class="sub" id="backNextText">Next: As required</div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn small primary" onclick="mowToday('back')">Mowed Today</button>
+            <button class="btn small" onclick="openMowModal('back')">Log / Schedule</button>
+            <button class="btn small" onclick="sendMowToIcs('back')" title="Add Back Lawn mowing to Apple Calendar">&#128197; iCal</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <h2 style="margin:0;">10-Day Spray &amp; Irrigation Window</h2>
+        <span class="sub" id="weatherSourceText">Waiting for forecast...</span>
+      </div>
+      <div class="row" style="margin-bottom:10px;font-size:0.76rem;color:var(--muted);">
+        <span><span class="tl-dot good"></span>Good (&le;15 km/h, dry)</span>
+        <span><span class="tl-dot ok"></span>Okay (16&ndash;20 km/h or light shower)</span>
+        <span><span class="tl-dot bad"></span>Bad (&gt;20 km/h or &ge;2mm rain)</span>
+      </div>
+      <div class="forecast-grid" id="forecastGrid"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MIX & LOG -->
+  <section id="tab-mix" class="tab-panel">
+    <div class="grid">
+      <div class="card">
+        <h2>Tank-Mix &amp; Rate Calculator</h2>
+        <label for="calcZone">Target Area</label>
+        <select id="calcZone" onchange="updateCalc()">
+          <option value="total">Both Lawns (162m&sup2;)</option>
+          <option value="front">Front Lawn (130m&sup2;)</option>
+          <option value="back">Back Lawn (32m&sup2;)</option>
+        </select>
+
+        <label for="calcProduct">Product</label>
+        <select id="calcProduct" onchange="onProductChange()"></select>
+
+        <label for="calcRate">Rate per 100m&sup2; <span class="mono" id="calcRateUnit"></span></label>
+        <input type="number" id="calcRate" step="any" oninput="updateCalc()" />
+
+        <label for="calcDate">Application Date</label>
+        <input type="date" id="calcDate" onchange="updateCalc()" />
+
+        <div class="alert" id="calcSummary"></div>
+        <div id="calcGuardrails"></div>
+
+        <div class="row" style="margin-top:10px;">
+          <button class="btn primary" onclick="addCalcToBatch()">Add to Batch</button>
+          <button class="btn" onclick="logSingleCalc()">Log Application Now</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Active Tank Batch</h2>
+        <div id="batchList" class="muted">No products added yet.</div>
+        <label for="batchNotes">Batch / Application Notes</label>
+        <input type="text" id="batchNotes" placeholder="e.g. Early calm morning, spot-checked clover" />
+        <div class="row" style="margin-top:10px;">
+          <button class="btn primary" onclick="logBatch()">Log Entire Batch &amp; Deduct Stock</button>
+          <button class="btn" onclick="sendBatchToReminders()">Add to Calendar</button>
+          <button class="btn" onclick="clearBatch()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <h2 style="margin:0;">Application &amp; Mowing Log (Newest First)</h2>
+        <div class="row">
+          <button class="btn small" onclick="exportScriptableJson()">Widget Sync JSON</button>
+          <button class="btn small" onclick="exportJson()">Backup JSON</button>
+          <button class="btn small" onclick="document.getElementById('importFile').click()">Restore JSON</button>
+          <input type="file" id="importFile" accept="application/json" style="display:none;" onchange="importJson(event)" />
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Zone</th>
+              <th>Details</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: PROGRAM -->
+  <section id="tab-program" class="tab-panel">
+    <div class="card" style="margin-bottom:16px;">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <h2 style="margin:0;">Scheduled Reminders &amp; Recurring Program</h2>
+        <button class="btn small primary" onclick="openReminderModal()">+ Add Reminder</button>
+      </div>
+      <div id="programRemindersList"></div>
+    </div>
+
+    <div class="card">
+      <h2>Product Label Rules &amp; Guardrails</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Rate / 100m&sup2;</th>
+              <th>Type</th>
+              <th>Key Rules</th>
+            </tr>
+          </thead>
+          <tbody id="programTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: SHED STOCK -->
+  <section id="tab-stock" class="tab-panel">
+    <div class="card" style="margin-bottom:16px;">
+      <h2>Shed Inventory</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Remaining</th>
+              <th>Set Quantity</th>
+            </tr>
+          </thead>
+          <tbody id="stockTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Add Custom Product</h2>
+      <div class="grid">
+        <div>
+          <label for="newProdName">Name</label>
+          <input type="text" id="newProdName" placeholder="e.g. Wetting Agent X" />
+        </div>
+        <div>
+          <label for="newProdUnit">Unit</label>
+          <select id="newProdUnit">
+            <option value="mL">mL</option>
+            <option value="g">g</option>
+          </select>
+        </div>
+        <div>
+          <label for="newProdRate">Default Rate / 100m&sup2;</label>
+          <input type="number" id="newProdRate" value="100" />
+        </div>
+        <div>
+          <label for="newProdStock">Initial Stock</label>
+          <input type="number" id="newProdStock" value="1000" />
+        </div>
+      </div>
+      <button class="btn primary" style="margin-top:10px;" onclick="addCustomProduct()">Save Product</button>
+    </div>
+  </section>
+</main>
+
+<!-- MANUAL PGR MODAL -->
+<div class="modal-backdrop" id="pgrModal">
+  <div class="modal">
+    <h3>Log Manual PGR Application</h3>
+    <div class="sub" style="margin-bottom:8px;">Logs Astro 120 ME, deducts shed stock, and resets/recalculates GDD from the selected date.</div>
+    <label for="pgrZone">Target Area</label>
+    <select id="pgrZone" onchange="updatePgrModalPreview()">
+      <option value="total">Both Lawns (162m&sup2;)</option>
+      <option value="front">Front Lawn (130m&sup2;)</option>
+      <option value="back">Back Lawn (32m&sup2;)</option>
+    </select>
+    <label for="pgrRate">Astro 120 ME Rate (mL / 100m&sup2;)</label>
+    <input type="number" id="pgrRate" value="20" step="any" oninput="updatePgrModalPreview()" />
+    <label for="pgrDate">Application Date</label>
+    <input type="date" id="pgrDate" />
+    <label for="pgrNotes">Notes (optional)</label>
+    <input type="text" id="pgrNotes" placeholder="e.g. Tank-mixed with Green Light 200 + Root 50" />
+    <div class="alert ok" id="pgrModalPreview">Total Astro 120 ME: 32.4 mL &bull; GDD resets to 0</div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end;">
+      <button class="btn" onclick="closePgrModal()">Cancel</button>
+      <button class="btn primary" onclick="saveManualPgr()">Log PGR &amp; Reset GDD</button>
+    </div>
+  </div>
+</div>
+
+<!-- SET GDD TARGET MODAL -->
+<div class="modal-backdrop" id="gddTargetModal">
+  <div class="modal">
+    <h3>Set GDD Target Limit</h3>
+    <div class="sub" style="margin-bottom:8px;">Sets the target Growing Degree Days (base 10&deg;C) for Astro 120 ME wear-off, PGR curve markers, and Widget Sync JSON.</div>
+    <label for="gddTargetInput">GDD Target Limit (base 10&deg;C)</label>
+    <input type="number" id="gddTargetInput" min="50" max="600" step="5" value="200" />
+    <div class="row" style="margin-top:8px;gap:6px;">
+      <button type="button" class="btn small" onclick="document.getElementById('gddTargetInput').value=180">180 (Peak Summer)</button>
+      <button type="button" class="btn small" onclick="document.getElementById('gddTargetInput').value=200">200 (Standard)</button>
+      <button type="button" class="btn small" onclick="document.getElementById('gddTargetInput').value=230">230 (Shoulder)</button>
+    </div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end;">
+      <button class="btn" onclick="closeGddTargetModal()">Cancel</button>
+      <button class="btn primary" onclick="saveGddTarget()">Save Target</button>
+    </div>
+  </div>
+</div>
+
+<!-- MOWING MODAL -->
+<div class="modal-backdrop" id="mowModal">
+  <div class="modal">
+    <h3 id="mowModalTitle">Front Lawn Mowing</h3>
+    <label for="mowMode">Action</label>
+    <select id="mowMode" onchange="toggleMowDateLabel()">
+      <option value="log">Log Completed Mow</option>
+      <option value="schedule">Schedule Upcoming Mow</option>
+      <option value="clear_schedule">Clear Scheduled Date (As Required)</option>
+    </select>
+    <label for="mowDate" id="mowDateLabel">Date</label>
+    <input type="date" id="mowDate" />
+    <label for="mowNotes">Notes</label>
+    <input type="text" id="mowNotes" placeholder="e.g. Catcher on, deck height 35mm" />
+    <div class="row" style="margin-top:14px;justify-content:flex-end;">
+      <button class="btn" onclick="closeMowModal()">Cancel</button>
+      <button class="btn primary" onclick="saveMowModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- REMINDER MODAL -->
+<div class="modal-backdrop" id="remModal">
+  <div class="modal">
+    <h3>Add Lawn Reminder</h3>
+    <label for="remTitle">Task / Mix Description</label>
+    <input type="text" id="remTitle" placeholder="e.g. Moist 200 + Hero 100 + Root 50 (mL/100m²)" />
+    <label for="remDueDate">Due Date</label>
+    <input type="date" id="remDueDate" />
+    <label for="remRepeatDays">Repeat Interval</label>
+    <select id="remRepeatDays">
+      <option value="0">One-off</option>
+      <option value="14">Every 2 weeks (14 days)</option>
+      <option value="28">Every 4 weeks (28 days)</option>
+      <option value="30">Monthly (~30 days)</option>
+    </select>
+    <label for="remNote">Notes (optional)</label>
+    <input type="text" id="remNote" placeholder="e.g. Water in immediately" />
+    <div class="row" style="margin-top:14px;justify-content:flex-end;">
+      <button class="btn" onclick="closeReminderModal()">Cancel</button>
+      <button class="btn primary" onclick="saveNewReminder()">Save Reminder</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "aveley_buffalo_hub_v2";
+const ZONES = {
+  front: { name: "Front Lawn", area: 130 },
+  back:  { name: "Back Lawn",  area: 32 },
+  total: { name: "Both Lawns", area: 162 }
+};
+const WATERING_DAYS = [3, 6]; // Wed = 3, Sat = 6
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const DEFAULT_PRODUCTS = [
+  { id: "astro", name: "PGR: Astro 120 ME", unit: "mL", minRate: 10, maxRate: 42, defaultRate: 20, stock: 875, kind: "pgr", noTankMixWith: ["bow"], rules: "1-hr rain/irrigation hold; mow >=6h before/after; >=10d from non-compatible broadleaf." },
+  { id: "acelepryn", name: "Acelepryn GR", unit: "g", minRate: 750, maxRate: 1500, defaultRate: 1000, stock: 4250, kind: "granular_water_in", rules: "Twice yearly (1 Feb & 1 Aug, ~6-month interval). Beetles: 3-6mm wash-in. Caterpillars: delay water/mow 24h." },
+  { id: "spartan", name: "Spartan Herbicide", unit: "mL", minRate: 10, maxRate: 35, defaultRate: 35, stock: 190, kind: "soil_herbicide", rules: "Twice yearly (1 Feb & 1 Aug, ~6-month interval). Wind 3-20 km/h; >=6mm water-in within 7d; no run-off 3d." },
+  { id: "bow", name: "Bow & Arrow", unit: "mL", minRate: 50, maxRate: 50, defaultRate: 50, stock: 475, kind: "broadleaf", noTankMix: true, rules: "Do not tank-mix; 4-hr rainfast; avoid mowing 3-4d before/after." },
+  { id: "proturf", name: "ICL ProTurf Mini Granular", unit: "g", minRate: 1000, maxRate: 3000, defaultRate: 1500, stock: 9750, kind: "granular_immediate", rules: "Water in immediately after spreading to prevent leaf burn; every 6-8 wks." },
+  { id: "moist", name: "Lawnporn Moist", unit: "mL", minRate: 100, maxRate: 300, defaultRate: 200, stock: 1125, kind: "wetter", noTankMix: false, rules: "Do not apply >32C; irrigate immediately with 4-7mm." },
+  { id: "green_light", name: "Lawnporn Green Light", unit: "mL", minRate: 200, maxRate: 400, defaultRate: 200, stock: 500, kind: "foliar", rules: "15-0-0 + 6% Fe; foliar uptake (no water-in needed)." },
+  { id: "launch", name: "Lawnporn Launch+", unit: "mL", minRate: 50, maxRate: 150, defaultRate: 150, stock: 850, kind: "foliar", rules: "8-10-5 + kelp & Zn; foliar root/recovery boost." },
+  { id: "charger", name: "Lawnporn Charger", unit: "mL", minRate: 200, maxRate: 500, defaultRate: 250, stock: 1250, kind: "foliar", rules: "7-0-7 + S, Fe, Mn, Zn; repeat 14-28d when needed." },
+  { id: "root_builder", name: "Lawnporn Root Builder+", unit: "mL", minRate: 50, maxRate: 100, defaultRate: 50, stock: 1160, kind: "foliar", rules: "100% kelp concentrate; root stimulant without surge leaf growth." },
+  { id: "hero", name: "Lawnporn Hero", unit: "mL", minRate: 100, maxRate: 200, defaultRate: 100, stock: 1050, kind: "foliar", rules: "22% humic acid; 1:100 dilution; foliar or soil drench." }
+];
+
+const DEFAULT_REMINDERS = [
+  {
+    id: "rem_pgr_foliar",
+    title: "PGR 20 + Green Light 200 + Root 50 (mL/100m²)",
+    dueDate: "2027-01-03",
+    repeatDays: 14,
+    note: "2-wk rough guide — fine-tune timing with the 200 GDD tracker",
+    items: [
+      { productId: "astro", rate: 20 },
+      { productId: "green_light", rate: 200 },
+      { productId: "root_builder", rate: 50 }
+    ]
+  },
+  {
+    id: "rem_moist_hero_root",
+    title: "Moist 200 + Hero 100 + Root 50 (mL/100m²)",
+    dueDate: "2027-01-05",
+    repeatDays: 28,
+    note: "Every 4 weeks (18:00) — water in Moist immediately",
+    items: [
+      { productId: "moist", rate: 200 },
+      { productId: "hero", rate: 100 },
+      { productId: "root_builder", rate: 50 }
+    ]
+  },
+  {
+    id: "rem_launch_root",
+    title: "Launch+ 150 + Root 50 (mL/100m²)",
+    dueDate: "2027-01-13",
+    repeatDays: 30,
+    note: "Monthly (17:00) foliar boost",
+    items: [
+      { productId: "launch", rate: 150 },
+      { productId: "root_builder", rate: 50 }
+    ]
+  },
+  {
+    id: "rem_grub_moist",
+    title: "Grub Control (Acelepryn GR) 1kg + Moist 100mL / 100m²",
+    dueDate: "2027-02-01",
+    repeatDays: 182,
+    note: "Every 6 months (1 Feb & 1 Aug) — 1,000g/100m² Acelepryn GR + 100mL/100m² Moist — wash in",
+    items: [
+      { productId: "acelepryn", rate: 1000 },
+      { productId: "moist", rate: 100 }
+    ]
+  },
+  {
+    id: "rem_granular",
+    title: "Granular App (ICL ProTurf) 1–1.5kg / 100m²",
+    dueDate: "2027-02-01",
+    repeatDays: 0,
+    note: "1,000–1,500g/100m² — water in immediately",
+    items: [
+      { productId: "proturf", rate: 1250 }
+    ]
+  },
+  {
+    id: "rem_spartan",
+    title: "Spartan 35mL / 100m² (Water in)",
+    dueDate: "2027-02-01",
+    repeatDays: 182,
+    note: "Every 6 months (1 Feb & 1 Aug) — 35mL/100m² pre-emergent — water in >=6mm",
+    items: [
+      { productId: "spartan", rate: 35 }
+    ]
+  }
+];
+
+function todayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+function formatDateDM(iso) {
+  if (!iso) return "--";
+  const parts = iso.split("-");
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}-${parts[1]}`;
+}
+function formatDayAndDate(iso) {
+  if (!iso) return "--";
+  const dt = new Date(iso + "T00:00:00");
+  const dow = WEEKDAYS[dt.getDay()];
+  return `${dow} ${formatDateDM(iso)}`;
+}
+function degToCompass(deg) {
+  if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return "";
+  const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  const idx = Math.round(((Number(deg) % 360) / 22.5)) % 16;
+  return dirs[idx];
+}
+function addDaysISO(iso, days) {
+  const dt = new Date(iso + "T00:00:00");
+  dt.setDate(dt.getDate() + days);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+function daysBetween(isoA, isoB) {
+  const a = new Date(isoA + "T00:00:00");
+  const b = new Date(isoB + "T00:00:00");
+  return Math.round((b - a) / 86400000);
+}
+
+let state = loadState();
+let batch = [];
+let forecastDays = [];
+let allWeatherDays = [];
+let activeMowZone = "front";
+let currentPgrEtaDate = todayISO();
+
+function recalcGddFromLastPgr() {
+  const t = todayISO();
+  const baseTemp = state.gdd.baseTemp || 10;
+  const lastPgr = state.gdd.lastPgrDate;
+  if (!lastPgr || lastPgr >= t) {
+    state.gdd.accumulated = 0;
+    state.gdd.lastSyncDate = t;
+    state.gdd.lastSyncStatus = `Reset (${formatDateDM(lastPgr || t)})`;
+    return;
+  }
+  if (allWeatherDays.length) {
+    const newDays = allWeatherDays.filter(day => day.date > lastPgr && day.date <= t);
+    const total = newDays.reduce((sum, day) => sum + calcDailyGdd(day.tmin, day.tmax, baseTemp), 0);
+    state.gdd.accumulated = +total.toFixed(1);
+    state.gdd.lastSyncDate = t;
+    state.gdd.lastSyncStatus = `Recalc from ${formatDateDM(lastPgr)} (${total.toFixed(1)} GDD)`;
+  } else {
+    // Trigger a live Open-Meteo fetch to backfill GDD from lastPgrDate to today
+    fetchForecast(true);
+  }
+}
+
+function defaultState() {
+  return {
+    products: JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)),
+    reminders: JSON.parse(JSON.stringify(DEFAULT_REMINDERS)),
+    gdd: { accumulated: 142, target: 200, baseTemp: 10, lastPgrDate: "2026-12-03", lastSyncDate: "", lastSyncStatus: "Never synced" },
+    mowing: {
+      front: { lastDate: "2026-12-19", scheduledDate: "", notes: "" },
+      back:  { lastDate: "2026-12-19", scheduledDate: "", notes: "" }
+    },
+    logs: [
+      { id: "l1", ts: 1766102400000, date: "2026-12-19", kind: "mow", zone: "front", summary: "Front lawn mowed (As required)" },
+      { id: "l2", ts: 1766102401000, date: "2026-12-19", kind: "mow", zone: "back", summary: "Back lawn mowed (As required)" },
+      { id: "l3", ts: 1764720000000, date: "2026-12-03", kind: "app", zone: "total", productId: "astro", amount: 32.4, unit: "mL", summary: "PGR: Astro 120 ME 32.4 mL (20/100m2)" }
+    ]
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("aveley_buffalo_hub_v1");
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    const base = defaultState();
+    return {
+      products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : base.products,
+      reminders: Array.isArray(parsed.reminders) ? parsed.reminders : base.reminders,
+      gdd: Object.assign({}, base.gdd, parsed.gdd || {}, {
+        accumulated: (parsed.gdd && typeof parsed.gdd.accumulated === "number" && !Number.isNaN(parsed.gdd.accumulated))
+          ? parsed.gdd.accumulated
+          : base.gdd.accumulated
+      }),
+      mowing: {
+        front: Object.assign({}, base.mowing.front, parsed.mowing?.front || {}),
+        back:  Object.assign({}, base.mowing.back,  parsed.mowing?.back  || {})
+      },
+      logs: Array.isArray(parsed.logs) ? parsed.logs : base.logs
+    };
+  } catch (e) {
+    return defaultState();
+  }
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function initTabs() {
+  document.querySelectorAll("button.tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll("button.tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("section.tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + tab));
+    });
+  });
+}
+
+function renderMowingCards() {
+  const t = todayISO();
+  ["front", "back"].forEach(z => {
+    const m = state.mowing[z];
+    const lastEl = document.getElementById(z + "LastText");
+    const nextEl = document.getElementById(z + "NextText");
+    const badgeEl = document.getElementById(z + "MowBadge");
+
+    const elapsed = m.lastDate ? daysBetween(m.lastDate, t) : null;
+    lastEl.textContent = m.lastDate ? `Last: ${formatDateDM(m.lastDate)} (${elapsed}d ago)` : "Last: --";
+
+    if (m.scheduledDate) {
+      const diff = daysBetween(t, m.scheduledDate);
+      nextEl.textContent = `Sched: ${formatDateDM(m.scheduledDate)}`;
+      if (diff < 0) {
+        badgeEl.textContent = "Overdue";
+        badgeEl.className = "pill danger";
+      } else if (diff === 0) {
+        badgeEl.textContent = "Due Today";
+        badgeEl.className = "pill warn";
+      } else {
+        badgeEl.textContent = `In ${diff}d`;
+        badgeEl.className = "pill info";
+      }
+    } else {
+      nextEl.textContent = "Next: As required";
+      badgeEl.textContent = "As Req";
+      badgeEl.className = "pill ok";
+    }
+  });
+}
+
+function mowToday(zone) {
+  const t = todayISO();
+  state.mowing[zone].lastDate = t;
+  state.mowing[zone].scheduledDate = "";
+  state.logs.unshift({
+    id: "m_" + Date.now() + "_" + zone,
+    ts: Date.now(),
+    date: t,
+    kind: "mow",
+    zone,
+    summary: `${ZONES[zone].name} mowed (As required)`
+  });
+  saveState();
+  renderAll();
+}
+
+function openMowModal(zone) {
+  activeMowZone = zone;
+  const m = state.mowing[zone];
+  document.getElementById("mowModalTitle").textContent = `${ZONES[zone].name} Mowing`;
+  document.getElementById("mowMode").value = m.scheduledDate ? "schedule" : "log";
+  document.getElementById("mowDate").value = m.scheduledDate || todayISO();
+  document.getElementById("mowNotes").value = m.notes || "";
+  toggleMowDateLabel();
+  document.getElementById("mowModal").classList.add("open");
+}
+
+function closeMowModal() {
+  document.getElementById("mowModal").classList.remove("open");
+}
+
+function toggleMowDateLabel() {
+  const mode = document.getElementById("mowMode").value;
+  const lbl = document.getElementById("mowDateLabel");
+  const inp = document.getElementById("mowDate");
+  if (mode === "clear_schedule") {
+    lbl.style.display = "none";
+    inp.style.display = "none";
+  } else {
+    lbl.style.display = "block";
+    inp.style.display = "block";
+    lbl.textContent = mode === "schedule" ? "Scheduled Mow Date" : "Completed Mow Date";
+  }
+}
+
+function saveMowModal() {
+  const mode = document.getElementById("mowMode").value;
+  const dateVal = document.getElementById("mowDate").value || todayISO();
+  const notes = document.getElementById("mowNotes").value.trim();
+  const m = state.mowing[activeMowZone];
+  m.notes = notes;
+
+  if (mode === "log") {
+    m.lastDate = dateVal;
+    m.scheduledDate = "";
+    state.logs.unshift({
+      id: "m_" + Date.now(),
+      ts: Date.now(),
+      date: dateVal,
+      kind: "mow",
+      zone: activeMowZone,
+      summary: `${ZONES[activeMowZone].name} mowed${notes ? " (" + notes + ")" : ""}`
+    });
+  } else if (mode === "schedule") {
+    m.scheduledDate = dateVal;
+  } else {
+    m.scheduledDate = "";
+  }
+
+  saveState();
+  closeMowModal();
+  renderAll();
+}
+
+// MANUAL PGR MODAL
+function openPgrModal() {
+  document.getElementById("pgrZone").value = "total";
+  document.getElementById("pgrRate").value = "20";
+  document.getElementById("pgrDate").value = todayISO();
+  document.getElementById("pgrNotes").value = "";
+  updatePgrModalPreview();
+  document.getElementById("pgrModal").classList.add("open");
+}
+function closePgrModal() {
+  document.getElementById("pgrModal").classList.remove("open");
+}
+function updatePgrModalPreview() {
+  const zoneKey = document.getElementById("pgrZone").value;
+  const rate = parseFloat(document.getElementById("pgrRate").value) || 0;
+  const amt = ((rate * ZONES[zoneKey].area) / 100).toFixed(1);
+  document.getElementById("pgrModalPreview").innerHTML =
+    `Total Astro 120 ME: <strong>${amt} mL</strong> (${ZONES[zoneKey].name}) &bull; GDD resets to <strong>0</strong>`;
+}
+function saveManualPgr() {
+  const zoneKey = document.getElementById("pgrZone").value;
+  const rate = parseFloat(document.getElementById("pgrRate").value) || 20;
+  const dateVal = document.getElementById("pgrDate").value || todayISO();
+  const notes = document.getElementById("pgrNotes").value.trim();
+  const amount = (rate * ZONES[zoneKey].area) / 100;
+
+  applyProductLog("astro", zoneKey, amount, dateVal, notes || `${rate} mL/100m²`);
+
+  // Also advance the recurring 2-week PGR reminder if present
+  const pgrRem = state.reminders.find(r => r.id === "rem_pgr_foliar");
+  if (pgrRem && pgrRem.repeatDays > 0) {
+    pgrRem.dueDate = addDaysISO(dateVal, pgrRem.repeatDays);
+  }
+
+  saveState();
+  closePgrModal();
+  renderAll();
+}
+
+// REMINDERS
+function openReminderModal() {
+  document.getElementById("remTitle").value = "";
+  document.getElementById("remDueDate").value = todayISO();
+  document.getElementById("remRepeatDays").value = "0";
+  document.getElementById("remNote").value = "";
+  document.getElementById("remModal").classList.add("open");
+}
+function closeReminderModal() {
+  document.getElementById("remModal").classList.remove("open");
+}
+function saveNewReminder() {
+  const title = document.getElementById("remTitle").value.trim();
+  if (!title) return;
+  const dueDate = document.getElementById("remDueDate").value || todayISO();
+  const repeatDays = parseInt(document.getElementById("remRepeatDays").value, 10) || 0;
+  const note = document.getElementById("remNote").value.trim();
+  state.reminders.push({
+    id: "rem_" + Date.now(),
+    title,
+    dueDate,
+    repeatDays,
+    note,
+    items: []
+  });
+  saveState();
+  closeReminderModal();
+  renderAll();
+}
+
+function completeReminder(remId) {
+  const idx = state.reminders.findIndex(r => r.id === remId);
+  if (idx === -1) return;
+  const rem = state.reminders[idx];
+  const t = todayISO();
+
+  if (Array.isArray(rem.items) && rem.items.length > 0) {
+    rem.items.forEach(it => {
+      const p = state.products.find(x => x.id === it.productId);
+      if (p) {
+        const amt = (it.rate * ZONES.total.area) / 100;
+        applyProductLog(p.id, "total", amt, t, `From reminder: ${rem.title}`);
+      }
+    });
+  } else {
+    state.logs.unshift({
+      id: "r_" + Date.now(),
+      ts: Date.now(),
+      date: t,
+      kind: "app",
+      zone: "total",
+      summary: `Completed: ${rem.title}`
+    });
+  }
+
+  if (rem.repeatDays && rem.repeatDays > 0) {
+    rem.dueDate = addDaysISO(t, rem.repeatDays);
+  } else {
+    state.reminders.splice(idx, 1);
+  }
+  saveState();
+  renderAll();
+}
+
+function deleteReminder(remId) {
+  state.reminders = state.reminders.filter(r => r.id !== remId);
+  saveState();
+  renderAll();
+}
+
+function loadReminderIntoBatch(remId) {
+  const rem = state.reminders.find(r => r.id === remId);
+  if (!rem || !Array.isArray(rem.items) || !rem.items.length) return;
+  batch = [];
+  rem.items.forEach(it => {
+    const p = state.products.find(x => x.id === it.productId);
+    if (p) {
+      const amount = (it.rate * ZONES.total.area) / 100;
+      batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey: "total", amount });
+    }
+  });
+  document.getElementById("batchNotes").value = rem.title;
+  renderBatch();
+  // Switch to Mix & Log tab
+  document.querySelector('button.tab-btn[data-tab="mix"]').click();
+}
+
+function renderGddAndDue() {
+  const g = state.gdd;
+  const pct = g.target > 0 ? (g.accumulated / g.target) * 100 : 0;
+  const rem = Math.max(0, g.target - g.accumulated);
+  document.getElementById("gddCurrent").textContent = `${Math.round(g.accumulated)} GDD`;
+  document.getElementById("gddPctText").textContent = `${Math.round(pct)}%`;
+  document.getElementById("gddRemainingText").textContent = rem > 0 ? `${Math.round(rem)} GDD to target` : "Target reached";
+  document.getElementById("gddTargetText").textContent = `Target: ${g.target} GDD (base 10°C) • Last PGR: ${formatDateDM(g.lastPgrDate)}`;
+  const cSpan = document.getElementById("gddCurveTargetSpan");
+  if (cSpan) cSpan.textContent = g.target;
+  const lSpan = document.getElementById("gddLegendTargetSpan");
+  if (lSpan) lSpan.textContent = g.target;
+
+  const bar = document.getElementById("gddProgressBar");
+  bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  bar.className = "progress-fill" + (pct >= 115 ? " danger" : pct >= 100 ? " warn" : "");
+
+  const etaEl = document.getElementById("gddEtaText");
+  if (rem <= 0) {
+    etaEl.textContent = "ETA: Now";
+  } else if (forecastDays.length) {
+    const avgDaily = forecastDays.reduce((acc, d) => {
+      const avgT = (d.tmax + d.tmin) / 2;
+      return acc + Math.max(0, avgT - 10);
+    }, 0) / forecastDays.length;
+    if (avgDaily > 0.5) {
+      const daysNeeded = Math.ceil(rem / avgDaily);
+      const etaIso = addDaysISO(todayISO(), daysNeeded);
+      currentPgrEtaDate = etaIso;
+      etaEl.textContent = `ETA: ${formatDateDM(etaIso)} (~${daysNeeded}d)`;
+    } else {
+      currentPgrEtaDate = todayISO();
+      etaEl.textContent = "ETA: Slow";
+    }
+  } else {
+    etaEl.textContent = "ETA: --";
+  }
+
+  const pill = document.getElementById("gddStatusPill");
+  if (g.accumulated >= g.target) {
+    pill.textContent = "PGR Due";
+    pill.className = "pill warn";
+  } else {
+    pill.textContent = "Tracking";
+    pill.className = "pill ok";
+  }
+
+  // Due & Upcoming Tasks
+  const t = todayISO();
+  const dueEl = document.getElementById("dueList");
+  const itemsHtml = [];
+
+  if (g.accumulated >= g.target) {
+    itemsHtml.push(`<div class="alert warn"><span class="pill warn">PGR Due</span> Astro 120 ME reached ${Math.round(g.accumulated)}/${g.target} GDD.</div>`);
+  }
+
+  ["front", "back"].forEach(z => {
+    const sched = state.mowing[z].scheduledDate;
+    if (sched) {
+      const diff = daysBetween(t, sched);
+      const cls = diff < 0 ? "danger" : diff === 0 ? "warn" : "info";
+      const lbl = diff < 0 ? "Overdue" : diff === 0 ? "Today" : formatDateDM(sched);
+      itemsHtml.push(`<div class="alert ${cls}"><span class="pill ${cls}">${ZONES[z].name} Mow</span> Scheduled ${formatDayAndDate(sched)} (${lbl}).</div>`);
+    }
+  });
+
+  const sortedRems = [...state.reminders].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  sortedRems.forEach(r => {
+    const diff = daysBetween(t, r.dueDate);
+    const cls = diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : "";
+    const badgeCls = diff < 0 ? "danger" : diff === 0 ? "warn" : diff <= 5 ? "warn" : "info";
+    const whenTxt = diff < 0 ? `${Math.abs(diff)}d overdue` : diff === 0 ? "Today" : `in ${diff}d`;
+    const repeatTxt = r.repeatDays ? ` • Every ${r.repeatDays}d` : "";
+    itemsHtml.push(`
+      <div class="rem-item ${cls}">
+        <div style="min-width:0;">
+          <div style="font-weight:600;">${r.title}</div>
+          <div class="sub"><span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>${repeatTxt}</div>
+          ${r.note ? `<div class="sub" style="margin-top:2px;">${r.note}</div>` : ""}
+        </div>
+        <div class="row" style="flex-shrink:0;">
+          <button class="btn small" title="Add to Apple Calendar (iCal)" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
+          ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
+          <button class="btn small primary" title="Mark Done & Log" onclick="completeReminder('${r.id}')">Done</button>
+        </div>
+      </div>
+    `);
+  });
+
+  dueEl.innerHTML = itemsHtml.length
+    ? itemsHtml.join("")
+    : `<div class="muted">No upcoming reminders. Mowing is As Required; PGR is below ${g.target} GDD.</div>`;
+}
+
+function renderProgramReminders() {
+  const el = document.getElementById("programRemindersList");
+  const t = todayISO();
+  const sortedRems = [...state.reminders].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if (!sortedRems.length) {
+    el.innerHTML = `<div class="muted">No reminders saved.</div>`;
+    return;
+  }
+  el.innerHTML = sortedRems.map(r => {
+    const diff = daysBetween(t, r.dueDate);
+    const repeatTxt = r.repeatDays ? `Every ${r.repeatDays} days` : "One-off";
+    return `
+      <div class="rem-item">
+        <div>
+          <strong>${r.title}</strong>
+          <div class="sub">Next: <strong>${formatDayAndDate(r.dueDate)}</strong> (${diff >= 0 ? "in " + diff + "d" : Math.abs(diff) + "d overdue"}) &bull; ${repeatTxt}</div>
+          ${r.note ? `<div class="sub">${r.note}</div>` : ""}
+        </div>
+        <div class="row">
+          <button class="btn small" onclick="sendReminderToApple('${r.id}')">iCal</button>
+          ${r.items && r.items.length ? `<button class="btn small" onclick="loadReminderIntoBatch('${r.id}')">Load Mix</button>` : ""}
+          <button class="btn small primary" onclick="completeReminder('${r.id}')">Done</button>
+          <button class="btn small" onclick="deleteReminder('${r.id}')">&times;</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function calcDailyGdd(tmin, tmax, baseTemp) {
+  const avg = (Number(tmin) + Number(tmax)) / 2;
+  return Math.max(0, avg - (baseTemp || 10));
+}
+
+function getSprayTrafficLight(day) {
+  // Traffic light for spraying opportunity based on wind speed & rainfall
+  if (day.wind > 20 || day.rain >= 2.0) {
+    return { status: "bad", label: "Bad", pillCls: "danger" };
+  }
+  if (day.wind > 15 || day.rain > 0.2) {
+    return { status: "ok", label: "Okay", pillCls: "warn" };
+  }
+  return { status: "good", label: "Good", pillCls: "ok" };
+}
+
+async function fetchForecast(syncGdd = false) {
+  const grid = document.getElementById("forecastGrid");
+  const srcEl = document.getElementById("weatherSourceText");
+  const btn = document.getElementById("refreshWeatherBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Syncing...";
+  }
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=-31.78&longitude=115.98&past_days=31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant&timezone=Australia%2FPerth&forecast_days=10`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const d = data.daily;
+    const t = todayISO();
+
+    allWeatherDays = d.time.map((date, i) => ({
+      date,
+      tmax: d.temperature_2m_max[i],
+      tmin: d.temperature_2m_min[i],
+      rain: d.precipitation_sum[i],
+      wind: d.wind_speed_10m_max[i],
+      windDir: d.wind_direction_10m_dominant ? d.wind_direction_10m_dominant[i] : null
+    }));
+
+    forecastDays = allWeatherDays.filter(day => day.date >= t).slice(0, 10);
+
+    if (syncGdd) {
+      const baseTemp = state.gdd.baseTemp || 10;
+      const sinceDate = state.gdd.lastSyncDate || state.gdd.lastPgrDate;
+      const newDays = allWeatherDays.filter(day => day.date > sinceDate && day.date <= t);
+      const added = newDays.reduce((sum, day) => sum + calcDailyGdd(day.tmin, day.tmax, baseTemp), 0);
+      if (!state.gdd.lastSyncDate) {
+        state.gdd.accumulated = +added.toFixed(1);
+      } else if (added > 0) {
+        state.gdd.accumulated = +(state.gdd.accumulated + added).toFixed(1);
+      }
+      state.gdd.lastSyncDate = t;
+      state.gdd.lastSyncStatus = `Synced ${formatDateDM(t)} (${state.gdd.accumulated.toFixed(1)} GDD)`;
+      saveState();
+    }
+    srcEl.textContent = `Live Open-Meteo • ${state.gdd.lastSyncStatus || "Aveley"}`;
+  } catch (e) {
+    const base = new Date();
+    const sampleDirs = [225, 240, 180, 90, 110, 210, 230, 135, 90, 220];
+    forecastDays = Array.from({ length: 10 }, (_, i) => {
+      const dt = new Date(base.getTime() + i * 86400000);
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, "0");
+      const day = String(dt.getDate()).padStart(2, "0");
+      return {
+        date: `${y}-${m}-${day}`,
+        tmax: 29 + (i % 4),
+        tmin: 16 + (i % 3),
+        rain: i === 4 ? 2.4 : i === 7 ? 0.5 : 0,
+        wind: 12 + (i % 5) * 3,
+        windDir: sampleDirs[i]
+      };
+    });
+    if (syncGdd) {
+      const baseTemp = state.gdd.baseTemp || 10;
+      const estToday = calcDailyGdd(forecastDays[0].tmin, forecastDays[0].tmax, baseTemp);
+      state.gdd.accumulated = +(state.gdd.accumulated + estToday).toFixed(1);
+      state.gdd.lastSyncDate = todayISO();
+      state.gdd.lastSyncStatus = `Est +${estToday.toFixed(1)} GDD`;
+      saveState();
+    }
+    srcEl.textContent = `Offline fallback (${state.gdd.lastSyncStatus || "no sync"})`;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Refresh Open-Meteo";
+    }
+  }
+
+  renderGddAndDue();
+  renderForecastGrid();
+  updateCalc();
+}
+
+function renderForecastGrid() {
+  const grid = document.getElementById("forecastGrid");
+  if (!grid) return;
+  grid.innerHTML = forecastDays.map(day => {
+    const dow = new Date(day.date + "T00:00:00").getDay();
+    const isWater = WATERING_DAYS.includes(dow);
+    const tl = getSprayTrafficLight(day);
+    const dirTxt = degToCompass(day.windDir);
+
+    // Collect planned items falling on this forecast day
+    const plannedTags = [];
+    if (state.mowing.front.scheduledDate === day.date) {
+      plannedTags.push(`<span class="pill warn" style="display:block;margin-top:4px;white-space:normal;">&#9986; Mow Front</span>`);
+    }
+    if (state.mowing.back.scheduledDate === day.date) {
+      plannedTags.push(`<span class="pill warn" style="display:block;margin-top:4px;white-space:normal;">&#9986; Mow Back</span>`);
+    }
+    if (state.gdd.accumulated < state.gdd.target && currentPgrEtaDate === day.date) {
+      plannedTags.push(`<span class="pill danger" style="display:block;margin-top:4px;white-space:normal;">&#127919; PGR ETA (${state.gdd.target} GDD)</span>`);
+    }
+    state.reminders.forEach(r => {
+      if (r.dueDate === day.date) {
+        const shortTitle = r.title.length > 26 ? r.title.slice(0, 24) + "…" : r.title;
+        plannedTags.push(`<span class="pill info" title="${r.title.replace(/"/g, '&quot;')}" style="display:block;margin-top:4px;white-space:normal;">&#128197; ${shortTitle}</span>`);
+      }
+    });
+
+    return `
+      <div class="day-box tl-${tl.status}">
+        <div class="row" style="justify-content:space-between;margin-bottom:3px;">
+          <strong>${formatDayAndDate(day.date)}</strong>
+          <span class="pill ${tl.pillCls}"><span class="tl-dot ${tl.status}"></span>${tl.label}</span>
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <span>${Math.round(day.tmin)}&deg; / ${Math.round(day.tmax)}&deg;C</span>
+          ${isWater ? '<span class="pill info">Water AM</span>' : ''}
+        </div>
+        <div class="muted" style="margin-top:2px;">Wind ${Math.round(day.wind)} km/h ${dirTxt ? `(${dirTxt})` : ""}</div>
+        <div class="muted">Rain ${day.rain} mm</div>
+        ${plannedTags.join("")}
+      </div>
+    `;
+  }).join("");
+}
+
+
+function populateProductSelect() {
+  const sel = document.getElementById("calcProduct");
+  sel.innerHTML = state.products.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
+  onProductChange();
+}
+
+function onProductChange() {
+  const p = getSelectedProduct();
+  if (!p) return;
+  document.getElementById("calcRateUnit").textContent = `(${p.unit}/100m², label ${p.minRate}-${p.maxRate})`;
+  document.getElementById("calcRate").value = p.defaultRate;
+  updateCalc();
+}
+
+function getSelectedProduct() {
+  const id = document.getElementById("calcProduct").value;
+  return state.products.find(p => p.id === id) || state.products[0];
+}
+
+function updateCalc() {
+  const p = getSelectedProduct();
+  const zoneKey = document.getElementById("calcZone").value;
+  const area = ZONES[zoneKey].area;
+  const rate = parseFloat(document.getElementById("calcRate").value) || 0;
+  const dateVal = document.getElementById("calcDate").value || todayISO();
+
+  const amount = (rate * area) / 100;
+  document.getElementById("calcSummary").innerHTML =
+    `<strong>${ZONES[zoneKey].name} (${area}m&sup2;):</strong> Apply <strong>${amount.toFixed(1)} ${p.unit}</strong> of ${p.name}.`;
+
+  const alerts = [];
+  const dow = new Date(dateVal + "T00:00:00").getDay();
+  const isWaterDay = WATERING_DAYS.includes(dow);
+
+  if (p.kind === "granular_immediate") {
+    alerts.push({ cls: "warn", text: "ICL ProTurf: water in immediately after spreading to prevent leaf burn." });
+  } else if (p.kind === "granular_water_in" || p.kind === "soil_herbicide" || p.kind === "wetter") {
+    if (isWaterDay) {
+      alerts.push({ cls: "ok", text: "Watering day: apply before early-morning sprinklers, or wash in manually." });
+    } else if (dow === 2 || dow === 5) {
+      alerts.push({ cls: "ok", text: "Good pre-irrigation window ahead of next morning's sprinkler run." });
+    } else {
+      alerts.push({ cls: "warn", text: "Non-roster day: ensure manual wash-in / activation requirement is met." });
+    }
+  } else if (isWaterDay) {
+    alerts.push({ cls: "warn", text: "Watering day: apply after AM irrigation has dried so foliar/herbicide isn't washed off." });
+  }
+
+  if (p.noTankMix) {
+    alerts.push({ cls: "danger", text: `${p.name} must NOT be tank-mixed with other products.` });
+  }
+
+  const fc = forecastDays.find(f => f.date === dateVal);
+  if (fc) {
+    const dirTxt = degToCompass(fc.windDir);
+    if (fc.wind > 20) alerts.push({ cls: "danger", text: `Forecast wind ${Math.round(fc.wind)} km/h ${dirTxt ? "(" + dirTxt + ")" : ""} exceeds 20 km/h drift cap.` });
+    if (p.kind === "wetter" && fc.tmax > 32) alerts.push({ cls: "danger", text: `Forecast max ${Math.round(fc.tmax)}°C exceeds Moist 32°C limit.` });
+  }
+
+  document.getElementById("calcGuardrails").innerHTML = alerts
+    .map(a => `<div class="alert ${a.cls}">${a.text}</div>`).join("");
+}
+
+function addCalcToBatch() {
+  const p = getSelectedProduct();
+  const zoneKey = document.getElementById("calcZone").value;
+  const area = ZONES[zoneKey].area;
+  const rate = parseFloat(document.getElementById("calcRate").value) || 0;
+  const amount = (rate * area) / 100;
+
+  if (p.noTankMix && batch.length > 0) {
+    alert(`${p.name} cannot be tank-mixed with other products in the same batch.`);
+    return;
+  }
+  if (batch.some(b => b.noTankMix)) {
+    alert(`Clear ${batch[0].name} from the batch before tank-mixing another product.`);
+    return;
+  }
+
+  batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey, amount, noTankMix: !!p.noTankMix });
+  renderBatch();
+}
+
+function removeBatchItem(idx) {
+  batch.splice(idx, 1);
+  renderBatch();
+}
+function clearBatch() {
+  batch = [];
+  renderBatch();
+}
+
+function renderBatch() {
+  const el = document.getElementById("batchList");
+  if (!batch.length) {
+    el.innerHTML = `<div class="muted">No products added yet.</div>`;
+    return;
+  }
+  el.innerHTML = batch.map((b, i) => `
+    <div class="batch-item">
+      <div><strong>${b.name}</strong> &bull; ${ZONES[b.zoneKey].name}<br><span class="mono">${b.amount.toFixed(1)} ${b.unit}</span></div>
+      <button class="btn small" onclick="removeBatchItem(${i})">&times;</button>
+    </div>
+  `).join("");
+}
+
+function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
+  const p = state.products.find(x => x.id === productId);
+  if (!p) return;
+  p.stock = Math.max(0, +(p.stock - amount).toFixed(1));
+  if (p.kind === "pgr") {
+    // Only update GDD tracking if this PGR app is on or after the currently tracked PGR date (or if no newer PGR exists)
+    const newerPgr = state.logs.find(l => l.productId === productId && l.date > dateVal);
+    if (!newerPgr) {
+      state.gdd.lastPgrDate = dateVal;
+      state.gdd.lastSyncDate = "";
+      state.gdd.accumulated = 0;
+      recalcGddFromLastPgr();
+    }
+  }
+  state.logs.unshift({
+    id: "a_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    ts: Date.now(),
+    date: dateVal,
+    kind: "app",
+    zone: zoneKey,
+    productId,
+    amount,
+    unit: p.unit,
+    summary: `${p.name} ${amount.toFixed(1)} ${p.unit}${notes ? " (" + notes + ")" : ""}`
+  });
+}
+
+function logSingleCalc() {
+  const p = getSelectedProduct();
+  const zoneKey = document.getElementById("calcZone").value;
+  const rate = parseFloat(document.getElementById("calcRate").value) || 0;
+  const amount = (rate * ZONES[zoneKey].area) / 100;
+  const dateVal = document.getElementById("calcDate").value || todayISO();
+  const notes = document.getElementById("batchNotes").value.trim();
+  applyProductLog(p.id, zoneKey, amount, dateVal, notes);
+  saveState();
+  renderAll();
+}
+
+function logBatch() {
+  if (!batch.length) return;
+  const dateVal = document.getElementById("calcDate").value || todayISO();
+  const notes = document.getElementById("batchNotes").value.trim();
+  batch.forEach(b => applyProductLog(b.productId, b.zoneKey, b.amount, dateVal, notes));
+  batch = [];
+  saveState();
+  renderBatch();
+  renderAll();
+}
+
+function deleteLog(id) {
+  state.logs = state.logs.filter(l => l.id !== id);
+  saveState();
+  renderLogs();
+}
+
+function renderLogs() {
+  const tb = document.getElementById("logTableBody");
+  // Sort by date descending (newest first), then by creation timestamp descending
+  const sortedLogs = [...state.logs].sort((a, b) => {
+    const cmp = (b.date || "").localeCompare(a.date || "");
+    if (cmp !== 0) return cmp;
+    return (b.ts || 0) - (a.ts || 0);
+  });
+  tb.innerHTML = sortedLogs.map(l => `
+    <tr>
+      <td class="mono">${formatDateDM(l.date)}</td>
+      <td><span class="pill ${l.kind === "mow" ? "ok" : "info"}">${l.kind === "mow" ? "Mow" : "App"}</span></td>
+      <td>${ZONES[l.zone]?.name || l.zone}</td>
+      <td>${l.summary}</td>
+      <td><button class="btn small" onclick="deleteLog('${l.id}')">&times;</button></td>
+    </tr>
+  `).join("");
+}
+
+function renderProgramTable() {
+  const tb = document.getElementById("programTableBody");
+  tb.innerHTML = state.products.map(p => `
+    <tr>
+      <td><strong>${p.name}</strong></td>
+      <td class="mono">${p.minRate === p.maxRate ? p.defaultRate : p.minRate + "-" + p.maxRate} ${p.unit}/100m&sup2;</td>
+      <td>${p.unit === "g" ? "Granular" : "Liquid"}</td>
+      <td>${p.rules}</td>
+    </tr>
+  `).join("");
+}
+
+function renderStockTable() {
+  const tb = document.getElementById("stockTableBody");
+  tb.innerHTML = state.products.map(p => `
+    <tr>
+      <td><strong>${p.name}</strong></td>
+      <td class="mono">${p.stock} ${p.unit}</td>
+      <td>
+        <div class="row" style="flex-wrap:nowrap;gap:6px;">
+          <input type="number" id="stockInput_${p.id}" value="${p.stock}" step="any" min="0" style="width:92px;padding:5px 8px;font-size:0.82rem;" />
+          <button class="btn small primary" onclick="setStockExact('${p.id}')">Set</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function setStockExact(id) {
+  const p = state.products.find(x => x.id === id);
+  const inp = document.getElementById("stockInput_" + id);
+  if (!p || !inp) return;
+  const val = parseFloat(inp.value);
+  if (Number.isNaN(val) || val < 0) {
+    alert("Enter a valid non-negative quantity.");
+    return;
+  }
+  p.stock = +val.toFixed(1);
+  saveState();
+  renderStockTable();
+}
+
+function addCustomProduct() {
+  const name = document.getElementById("newProdName").value.trim();
+  if (!name) return;
+  const unit = document.getElementById("newProdUnit").value;
+  const rate = parseFloat(document.getElementById("newProdRate").value) || 100;
+  const stock = parseFloat(document.getElementById("newProdStock").value) || 0;
+  state.products.push({
+    id: "custom_" + Date.now(),
+    name, unit, minRate: rate, maxRate: rate, defaultRate: rate,
+    stock, kind: "foliar", rules: "Custom product."
+  });
+  document.getElementById("newProdName").value = "";
+  saveState();
+  populateProductSelect();
+  renderAll();
+}
+
+function exportJson() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `aveley-lawn-backup-${todayISO()}.json`;
+  a.click();
+}
+
+function exportScriptableJson() {
+  const payload = {
+    lastPgrDate: state.gdd.lastPgrDate,
+    accumulated: state.gdd.accumulated,
+    target: state.gdd.target,
+    baseTemp: state.gdd.baseTemp,
+    updatedAt: todayISO()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "aveley-gdd-sync.json";
+  a.click();
+}
+
+function importJson(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      state = Object.assign(defaultState(), parsed);
+      saveState();
+      populateProductSelect();
+      renderAll();
+    } catch (e) {
+      alert("Invalid JSON backup.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+function escapeIcsText(str) {
+  return String(str || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+function downloadIcsEvent(title, dueIso, notes, repeatDays = 0) {
+  const cleanTitle = String(title || "Lawn Task").trim();
+  const cleanNotes = String(notes || "Aveley Buffalo Turf (162m²)").trim();
+  const dateStr = (dueIso || todayISO()).replace(/-/g, "");
+  // Default 06:00 AM local time (Perth AWST), 30 min duration, with 15 min alert
+  const dtStart = `${dateStr}T060000`;
+  const dtEnd = `${dateStr}T063000`;
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const uid = `aveley-lawn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@aveleyhub`;
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Aveley Buffalo Turf Hub//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;TZID=Australia/Perth:${dtStart}`,
+    `DTEND;TZID=Australia/Perth:${dtEnd}`,
+    `SUMMARY:${escapeIcsText(cleanTitle)}`,
+    `DESCRIPTION:${escapeIcsText(cleanNotes)}`,
+    "LOCATION:Aveley WA"
+  ];
+
+  if (repeatDays && Number(repeatDays) > 0) {
+    lines.push(`RRULE:FREQ=DAILY;INTERVAL=${Number(repeatDays)}`);
+  }
+
+  lines.push(
+    "BEGIN:VALARM",
+    "TRIGGER:-PT15M",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${escapeIcsText(cleanTitle)}`,
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  );
+
+  const icsContent = lines.join("\r\n");
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  if (isIOS) {
+    // Navigating to a data:text/calendar URI without a download attribute makes iOS Safari open Apple Calendar directly
+    const dataUri = "data:text/calendar;charset=utf-8," + encodeURIComponent(icsContent);
+    window.location.href = dataUri;
+  } else {
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "lawn-task"}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function sendReminderToApple(remId) {
+  const rem = state.reminders.find(r => r.id === remId);
+  if (!rem) return;
+  downloadIcsEvent(rem.title, rem.dueDate, rem.note || "From Aveley Lawn Hub", rem.repeatDays || 0);
+}
+
+function sendBatchToReminders() {
+  if (!batch.length) {
+    alert("Add at least one product to the batch first.");
+    return;
+  }
+  const dateVal = document.getElementById("calcDate").value || todayISO();
+  const customNote = document.getElementById("batchNotes").value.trim();
+  const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
+  const title = customNote ? `${customNote} (${mixSummary})` : `Tank Mix: ${mixSummary}`;
+  downloadIcsEvent(title, dateVal, "Aveley Buffalo Turf (162m²)", 0);
+}
+
+function sendMowToIcs(zone) {
+  const z = ZONES[zone];
+  const m = state.mowing[zone];
+  if (!z || !m) return;
+  const targetDate = m.scheduledDate || todayISO();
+  const noteParts = [`${z.name} (${z.area}m²) mowing`];
+  if (m.notes) noteParts.push(m.notes);
+  if (m.lastDate) noteParts.push(`Last mowed: ${formatDateDM(m.lastDate)}`);
+  downloadIcsEvent(
+    `Mow ${z.name} (${z.area}m²)`,
+    targetDate,
+    noteParts.join(" • "),
+    0
+  );
+}
+
+function renderGddCurveSvg() {
+  const svg = document.getElementById("gddCurveSvg");
+  if (!svg) return;
+
+  const target = state.gdd.target || 200;
+  const warn = Math.round(target * 0.925);
+  const currentGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
+  const maxGdd = Math.max(target * 1.4, currentGdd * 1.15, 280);
+
+  function pgrSuppressionPct(g) {
+    const r = g / target;
+    if (r <= 0.18) {
+      const u = r / 0.18;
+      return 46 * Math.sin((u * Math.PI) / 2);
+    } else if (r <= 1.0) {
+      const u = (r - 0.18) / 0.82;
+      return 46 * Math.cos((u * Math.PI) / 2);
+    } else {
+      const u = Math.min(1.5, (r - 1.0) / 0.35);
+      return -32 * Math.sin(Math.min(Math.PI * 0.65, u * (Math.PI / 2)));
+    }
+  }
+
+  const W = 760, H = 290;
+  const padL = 48, padR = 20, padT = 22, padB = 46;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const minEff = -40;
+  const maxEff = 55;
+  const xAt = g => padL + (Math.min(maxGdd, Math.max(0, g)) / maxGdd) * plotW;
+  const yAt = eff => padT + ((maxEff - Math.min(maxEff, Math.max(minEff, eff))) / (maxEff - minEff)) * plotH;
+
+  const yBase = yAt(0);
+  const xWarn = xAt(warn);
+  const xTarget = xAt(target);
+
+  const parts = [];
+
+  parts.push(`<rect x="${padL}" y="${padT}" width="${plotW}" height="${Math.max(0, yBase - padT)}" fill="rgba(74,222,128,0.06)" />`);
+  parts.push(`<rect x="${padL}" y="${yBase}" width="${plotW}" height="${Math.max(0, padT + plotH - yBase)}" fill="rgba(245,158,11,0.08)" />`);
+
+  [40, 20, 0, -25].forEach(val => {
+    const y = yAt(val);
+    const isZero = val === 0;
+    parts.push(`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${isZero ? "#64748b" : "#2c3f33"}" stroke-width="${isZero ? 1.3 : 0.8}" ${isZero ? "" : 'stroke-dasharray="4,4"'} />`);
+    const lbl = val > 0 ? `+${val}%` : `${val}%`;
+    parts.push(`<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9fb2a5" font-size="10" font-family="ui-monospace,monospace">${lbl}</text>`);
+  });
+
+  parts.push(`<line x1="${xWarn.toFixed(1)}" y1="${padT}" x2="${xWarn.toFixed(1)}" y2="${padT + plotH}" stroke="#f59e0b" stroke-width="1.1" stroke-dasharray="4,4" />`);
+  parts.push(`<text x="${(xWarn - 4).toFixed(1)}" y="${padT + 11}" text-anchor="end" fill="#fde68a" font-size="9.5">${warn} Plan</text>`);
+
+  parts.push(`<line x1="${xTarget.toFixed(1)}" y1="${padT}" x2="${xTarget.toFixed(1)}" y2="${padT + plotH}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4" />`);
+  parts.push(`<text x="${(xTarget + 5).toFixed(1)}" y="${padT + 11}" text-anchor="start" fill="#fca5a5" font-size="9.5">${target} Target</text>`);
+
+  const steps = 90;
+  const supPts = [];
+  const rebPts = [];
+  for (let i = 0; i <= steps; i++) {
+    const g = (i / steps) * maxGdd;
+    const eff = pgrSuppressionPct(g);
+    const pt = { g, eff, x: xAt(g), y: yAt(eff) };
+    if (g <= target) supPts.push(pt);
+    if (g >= target) rebPts.push(pt);
+  }
+
+  if (supPts.length > 1) {
+    const areaD = `M${supPts[0].x.toFixed(1)},${yBase.toFixed(1)} ` +
+      supPts.map(p => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") +
+      ` L${supPts[supPts.length - 1].x.toFixed(1)},${yBase.toFixed(1)} Z`;
+    parts.push(`<path d="${areaD}" fill="rgba(74,222,128,0.14)" />`);
+
+    const lineD = supPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    parts.push(`<path d="${lineD}" fill="none" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />`);
+  }
+
+  if (rebPts.length > 1) {
+    const rAreaD = `M${rebPts[0].x.toFixed(1)},${yBase.toFixed(1)} ` +
+      rebPts.map(p => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") +
+      ` L${rebPts[rebPts.length - 1].x.toFixed(1)},${yBase.toFixed(1)} Z`;
+    parts.push(`<path d="${rAreaD}" fill="rgba(245,158,11,0.16)" />`);
+
+    const rLineD = rebPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    parts.push(`<path d="${rLineD}" fill="none" stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`);
+  }
+
+  parts.push(`<text x="${xAt(target * 0.22).toFixed(1)}" y="${(yAt(46) - 6).toFixed(1)}" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="600">Peak Suppression</text>`);
+  parts.push(`<text x="${xAt(target * 1.18).toFixed(1)}" y="${(yAt(-28) + 12).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="600">Rebound Surge</text>`);
+
+  const curEff = pgrSuppressionPct(currentGdd);
+  const cx = xAt(currentGdd);
+  const cy = yAt(curEff);
+  parts.push(`<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
+  parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="#38bdf8" stroke="#0f1712" stroke-width="2" />`);
+  const badgeAnchor = cx > W - 120 ? "end" : "start";
+  const badgeDx = cx > W - 120 ? -8 : 8;
+  parts.push(`<text x="${(cx + badgeDx).toFixed(1)}" y="${Math.max(padT + 12, cy - 8).toFixed(1)}" text-anchor="${badgeAnchor}" fill="#7dd3fc" font-size="10.5" font-weight="700">Now: ${Math.round(currentGdd)} GDD</text>`);
+
+  // Estimate average daily GDD from forecast for date ticks around ETA
+  const avgDailyGdd = forecastDays.length
+    ? Math.max(2, forecastDays.reduce((acc, d) => acc + Math.max(0, (d.tmax + d.tmin) / 2 - 10), 0) / forecastDays.length)
+    : 14;
+  const tIso = todayISO();
+
+  // X-axis GDD ticks every 25 + estimated DD-MM dates around ETA
+  for (let gTick = 0; gTick <= maxGdd; gTick += 25) {
+    const gx = xAt(gTick);
+    parts.push(`<line x1="${gx.toFixed(1)}" y1="${padT + plotH}" x2="${gx.toFixed(1)}" y2="${(padT + plotH + 4).toFixed(1)}" stroke="#475569" stroke-width="1" />`);
+    parts.push(`<text x="${gx.toFixed(1)}" y="${padT + plotH + 15}" text-anchor="middle" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${gTick}</text>`);
+
+    if (Math.abs(gTick - target) <= 35 || Math.abs(gTick - currentGdd) <= 25) {
+      const dayDelta = Math.round((gTick - currentGdd) / avgDailyGdd);
+      const estDate = addDaysISO(tIso, dayDelta);
+      const isTargetTick = gTick === target;
+      parts.push(`<text x="${gx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isTargetTick ? "#fca5a5" : "#94a3b8"}" font-size="9" font-weight="${isTargetTick ? "700" : "400"}" font-family="ui-monospace,monospace">${isTargetTick ? "ETA " : ""}${formatDateDM(estDate)}</text>`);
+    }
+  }
+
+  svg.innerHTML = parts.join("");
+}
+
+function renderAll() {
+  renderMowingCards();
+  renderGddAndDue();
+  renderForecastGrid();
+  renderGddCurveSvg();
+  renderProgramReminders();
+  renderLogs();
+  renderProgramTable();
+  renderStockTable();
+  updateCalc();
+}
+
+document.getElementById("calcDate").value = todayISO();
+function openGddTargetModal() {
+  document.getElementById("gddTargetInput").value = state.gdd.target || 200;
+  document.getElementById("gddTargetModal").classList.add("open");
+}
+function closeGddTargetModal() {
+  document.getElementById("gddTargetModal").classList.remove("open");
+}
+function saveGddTarget() {
+  const val = parseInt(document.getElementById("gddTargetInput").value, 10);
+  if (Number.isNaN(val) || val < 50 || val > 600) {
+    alert("Enter a GDD target between 50 and 600.");
+    return;
+  }
+  state.gdd.target = val;
+  saveState();
+  closeGddTargetModal();
+  renderAll();
+}
+
+document.getElementById("manualPgrBtn").addEventListener("click", openPgrModal);
+document.getElementById("setGddTargetBtn").addEventListener("click", openGddTargetModal);
+document.getElementById("refreshWeatherBtn").addEventListener("click", () => fetchForecast(true));
+
+const STOCKTAKE_2026_12_25 = {
+  root_builder: 1160, moist: 1125, hero: 1050, launch: 850,
+  green_light: 500, charger: 1250, astro: 875, spartan: 190,
+  bow: 475, acelepryn: 4250, proturf: 9750
+};
+function applyStocktakeIfNeeded() {
+  if (localStorage.getItem("aveley_stocktake_2026_12_25_applied")) return;
+  state.products.forEach(p => {
+    if (Object.prototype.hasOwnProperty.call(STOCKTAKE_2026_12_25, p.id)) {
+      p.stock = STOCKTAKE_2026_12_25[p.id];
+    }
+  });
+  localStorage.setItem("aveley_stocktake_2026_12_25_applied", "1");
+  saveState();
+}
+
+applyStocktakeIfNeeded();
+function migrateSixMonthCadenceIfNeeded() {
+  if (localStorage.getItem("aveley_six_month_cadence_v13")) return;
+  ["rem_grub_moist", "rem_spartan"].forEach(id => {
+    const r = state.reminders.find(x => x.id === id);
+    if (r && (!r.repeatDays || r.repeatDays === 0)) {
+      r.repeatDays = 182;
+      if (id === "rem_grub_moist") {
+        r.note = "Every 6 months (1 Feb & 1 Aug) — 1,000g/100m² Acelepryn GR + 100mL/100m² Moist — wash in";
+      } else {
+        r.note = "Every 6 months (1 Feb & 1 Aug) — 35mL/100m² pre-emergent — water in >=6mm";
+      }
+    }
+  });
+  localStorage.setItem("aveley_six_month_cadence_v13", "1");
+  saveState();
+}
+migrateSixMonthCadenceIfNeeded();
+function syncFixedHeaderOffset() {
+  const hdr = document.querySelector("header");
+  const mainEl = document.querySelector("main");
+  if (hdr && mainEl) {
+    mainEl.style.paddingTop = (hdr.offsetHeight + 14) + "px";
+  }
+}
+window.addEventListener("resize", syncFixedHeaderOffset);
+
+initTabs();
+populateProductSelect();
+renderBatch();
+renderAll();
+syncFixedHeaderOffset();
+fetchForecast(false);
+</script>
+</body>
+</html>
