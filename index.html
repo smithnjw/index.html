@@ -450,7 +450,7 @@
           <div class="row" style="margin-top:10px;">
             <button class="btn small primary" onclick="mowToday('front')">Mowed Today</button>
             <button class="btn small" onclick="openMowModal('front')">Log / Schedule</button>
-            <button class="btn small" onclick="sendMowToIcs('front')" title="Add Front Lawn mowing to Apple Calendar">&#128197; iCal</button>
+            <button class="btn small" onclick="sendMowToIcs('front')" title="Send Front Lawn mowing to Reminders" aria-label="Send Front Lawn mowing to Reminders">&#128276;</button>
           </div>
         </div>
 
@@ -464,7 +464,7 @@
           <div class="row" style="margin-top:10px;">
             <button class="btn small primary" onclick="mowToday('back')">Mowed Today</button>
             <button class="btn small" onclick="openMowModal('back')">Log / Schedule</button>
-            <button class="btn small" onclick="sendMowToIcs('back')" title="Add Back Lawn mowing to Apple Calendar">&#128197; iCal</button>
+            <button class="btn small" onclick="sendMowToIcs('back')" title="Send Back Lawn mowing to Reminders" aria-label="Send Back Lawn mowing to Reminders">&#128276;</button>
           </div>
         </div>
       </div>
@@ -521,7 +521,7 @@
         <input type="text" id="batchNotes" placeholder="e.g. Early calm morning, spot-checked clover" />
         <div class="row" style="margin-top:10px;">
           <button class="btn primary" onclick="logBatch()">Log Entire Batch &amp; Deduct Stock</button>
-          <button class="btn" onclick="sendBatchToReminders()">Add to Calendar</button>
+          <button class="btn" onclick="sendBatchToReminders()" title="Send batch mix to Reminders" aria-label="Send batch mix to Reminders">&#128276; Reminder</button>
           <button class="btn" onclick="clearBatch()">Clear</button>
         </div>
       </div>
@@ -873,7 +873,6 @@ function recalcGddFromLastPgr() {
     state.gdd.lastSyncDate = t;
     state.gdd.lastSyncStatus = `Recalc from ${formatDateDM(lastPgr)} (${total.toFixed(1)} GDD)`;
   } else {
-    // Trigger a live Open-Meteo fetch to backfill GDD from lastPgrDate to today
     fetchForecast(true);
   }
 }
@@ -1068,7 +1067,6 @@ function saveManualPgr() {
 
   applyProductLog("astro", zoneKey, amount, dateVal, notes || `${rate} mL/100m²`);
 
-  // Also advance the recurring 2-week PGR reminder if present
   const pgrRem = state.reminders.find(r => r.id === "rem_pgr_foliar");
   if (pgrRem && pgrRem.repeatDays > 0) {
     pgrRem.dueDate = addDaysISO(dateVal, pgrRem.repeatDays);
@@ -1162,7 +1160,6 @@ function loadReminderIntoBatch(remId) {
   });
   document.getElementById("batchNotes").value = rem.title;
   renderBatch();
-  // Switch to Mix & Log tab
   document.querySelector('button.tab-btn[data-tab="mix"]').click();
 }
 
@@ -1213,7 +1210,6 @@ function renderGddAndDue() {
     pill.className = "pill ok";
   }
 
-  // Due & Upcoming Tasks
   const t = todayISO();
   const dueEl = document.getElementById("dueList");
   const itemsHtml = [];
@@ -1247,7 +1243,7 @@ function renderGddAndDue() {
           ${r.note ? `<div class="sub" style="margin-top:2px;">${r.note}</div>` : ""}
         </div>
         <div class="row" style="flex-shrink:0;">
-          <button class="btn small" title="Add to Apple Calendar (iCal)" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
+          <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
           <button class="btn small primary" title="Mark Done & Log" onclick="completeReminder('${r.id}')">Done</button>
         </div>
@@ -1279,7 +1275,7 @@ function renderProgramReminders() {
           ${r.note ? `<div class="sub">${r.note}</div>` : ""}
         </div>
         <div class="row">
-          <button class="btn small" onclick="sendReminderToApple('${r.id}')">iCal</button>
+          <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" onclick="loadReminderIntoBatch('${r.id}')">Load Mix</button>` : ""}
           <button class="btn small primary" onclick="completeReminder('${r.id}')">Done</button>
           <button class="btn small" onclick="deleteReminder('${r.id}')">&times;</button>
@@ -1295,7 +1291,6 @@ function calcDailyGdd(tmin, tmax, baseTemp) {
 }
 
 function getSprayTrafficLight(day) {
-  // Traffic light for spraying opportunity based on wind speed & rainfall
   if (day.wind > 20 || day.rain >= 2.0) {
     return { status: "bad", label: "Bad", pillCls: "danger" };
   }
@@ -1306,7 +1301,6 @@ function getSprayTrafficLight(day) {
 }
 
 async function fetchForecast(syncGdd = false) {
-  const grid = document.getElementById("forecastGrid");
   const srcEl = document.getElementById("weatherSourceText");
   const btn = document.getElementById("refreshWeatherBtn");
   if (btn) {
@@ -1394,7 +1388,6 @@ function renderForecastGrid() {
     const tl = getSprayTrafficLight(day);
     const dirTxt = degToCompass(day.windDir);
 
-    // Collect planned items falling on this forecast day
     const plannedTags = [];
     if (state.mowing.front.scheduledDate === day.date) {
       plannedTags.push(`<span class="pill warn" style="display:block;margin-top:4px;white-space:normal;">&#9986; Mow Front</span>`);
@@ -1429,7 +1422,6 @@ function renderForecastGrid() {
     `;
   }).join("");
 }
-
 
 function populateProductSelect() {
   const sel = document.getElementById("calcProduct");
@@ -1542,7 +1534,6 @@ function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
   if (!p) return;
   p.stock = Math.max(0, +(p.stock - amount).toFixed(1));
   if (p.kind === "pgr") {
-    // Only update GDD tracking if this PGR app is on or after the currently tracked PGR date (or if no newer PGR exists)
     const newerPgr = state.logs.find(l => l.productId === productId && l.date > dateVal);
     if (!newerPgr) {
       state.gdd.lastPgrDate = dateVal;
@@ -1595,7 +1586,6 @@ function deleteLog(id) {
 
 function renderLogs() {
   const tb = document.getElementById("logTableBody");
-  // Sort by date descending (newest first), then by creation timestamp descending
   const sortedLogs = [...state.logs].sort((a, b) => {
     const cmp = (b.date || "").localeCompare(a.date || "");
     if (cmp !== 0) return cmp;
@@ -1712,78 +1702,19 @@ function importJson(ev) {
   reader.readAsText(file);
 }
 
-function escapeIcsText(str) {
-  return String(str || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\\;")
-    .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
-}
-
-function downloadIcsEvent(title, dueIso, notes, repeatDays = 0) {
-  const cleanTitle = String(title || "Lawn Task").trim();
-  const cleanNotes = String(notes || "Aveley Buffalo Turf (162m²)").trim();
-  const dateStr = (dueIso || todayISO()).replace(/-/g, "");
-  // Default 06:00 AM local time (Perth AWST), 30 min duration, with 15 min alert
-  const dtStart = `${dateStr}T060000`;
-  const dtEnd = `${dateStr}T063000`;
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const uid = `aveley-lawn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@aveleyhub`;
-
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Aveley Buffalo Turf Hub//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    "BEGIN:VEVENT",
-    `UID:${uid}`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART;TZID=Australia/Perth:${dtStart}`,
-    `DTEND;TZID=Australia/Perth:${dtEnd}`,
-    `SUMMARY:${escapeIcsText(cleanTitle)}`,
-    `DESCRIPTION:${escapeIcsText(cleanNotes)}`,
-    "LOCATION:Aveley WA"
-  ];
-
-  if (repeatDays && Number(repeatDays) > 0) {
-    lines.push(`RRULE:FREQ=DAILY;INTERVAL=${Number(repeatDays)}`);
-  }
-
-  lines.push(
-    "BEGIN:VALARM",
-    "TRIGGER:-PT15M",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${escapeIcsText(cleanTitle)}`,
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR"
-  );
-
-  const icsContent = lines.join("\r\n");
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-
-  if (isIOS) {
-    // Navigating to a data:text/calendar URI without a download attribute makes iOS Safari open Apple Calendar directly
-    const dataUri = "data:text/calendar;charset=utf-8," + encodeURIComponent(icsContent);
-    window.location.href = dataUri;
-  } else {
-    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "lawn-task"}.ics`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+function sendTextToLawnMixShortcut(title) {
+  const cleanTitle = String(title || "Lawn Mix").trim();
+  const url = `shortcuts://run-shortcut?name=Add%20Lawn%20Mix&input=text&text=${encodeURIComponent(cleanTitle)}`;
+  window.location.href = url;
 }
 
 function sendReminderToApple(remId) {
   const rem = state.reminders.find(r => r.id === remId);
   if (!rem) return;
-  downloadIcsEvent(rem.title, rem.dueDate, rem.note || "From Aveley Lawn Hub", rem.repeatDays || 0);
+  const mixPart = rem.items && rem.items.length
+    ? ` (${rem.items.map(i => `${i.name} ${i.amount}${i.unit || ""}`).join(" + ")})`
+    : "";
+  sendTextToLawnMixShortcut(`${rem.title}${mixPart}`);
 }
 
 function sendBatchToReminders() {
@@ -1791,11 +1722,10 @@ function sendBatchToReminders() {
     alert("Add at least one product to the batch first.");
     return;
   }
-  const dateVal = document.getElementById("calcDate").value || todayISO();
   const customNote = document.getElementById("batchNotes").value.trim();
   const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
-  const title = customNote ? `${customNote} (${mixSummary})` : `Tank Mix: ${mixSummary}`;
-  downloadIcsEvent(title, dateVal, "Aveley Buffalo Turf (162m²)", 0);
+  const title = customNote ? `${customNote}: ${mixSummary}` : `Lawn Mix: ${mixSummary}`;
+  sendTextToLawnMixShortcut(title);
 }
 
 function sendMowToIcs(zone) {
@@ -1803,15 +1733,8 @@ function sendMowToIcs(zone) {
   const m = state.mowing[zone];
   if (!z || !m) return;
   const targetDate = m.scheduledDate || todayISO();
-  const noteParts = [`${z.name} (${z.area}m²) mowing`];
-  if (m.notes) noteParts.push(m.notes);
-  if (m.lastDate) noteParts.push(`Last mowed: ${formatDateDM(m.lastDate)}`);
-  downloadIcsEvent(
-    `Mow ${z.name} (${z.area}m²)`,
-    targetDate,
-    noteParts.join(" • "),
-    0
-  );
+  const title = `Mow ${z.name} (${z.area}m²) — ${formatDayAndDate(targetDate)}`;
+  sendTextToLawnMixShortcut(title);
 }
 
 function renderGddCurveSvg() {
@@ -1913,13 +1836,11 @@ function renderGddCurveSvg() {
   const badgeDx = cx > W - 120 ? -8 : 8;
   parts.push(`<text x="${(cx + badgeDx).toFixed(1)}" y="${Math.max(padT + 12, cy - 8).toFixed(1)}" text-anchor="${badgeAnchor}" fill="#7dd3fc" font-size="10.5" font-weight="700">Now: ${Math.round(currentGdd)} GDD</text>`);
 
-  // Estimate average daily GDD from forecast for date ticks around ETA
   const avgDailyGdd = forecastDays.length
     ? Math.max(2, forecastDays.reduce((acc, d) => acc + Math.max(0, (d.tmax + d.tmin) / 2 - 10), 0) / forecastDays.length)
     : 14;
   const tIso = todayISO();
 
-  // X-axis GDD ticks every 25 + estimated DD-MM dates around ETA
   for (let gTick = 0; gTick <= maxGdd; gTick += 25) {
     const gx = xAt(gTick);
     parts.push(`<line x1="${gx.toFixed(1)}" y1="${padT + plotH}" x2="${gx.toFixed(1)}" y2="${(padT + plotH + 4).toFixed(1)}" stroke="#475569" stroke-width="1" />`);
@@ -2015,12 +1936,30 @@ function syncFixedHeaderOffset() {
 }
 window.addEventListener("resize", syncFixedHeaderOffset);
 
+const AUTO_GDD_REFRESH_MS = 15 * 60 * 1000; // 15 min cooldown on tab switches
+
+function autoSyncGdd(force = false) {
+  const lastMs = Number(localStorage.getItem("aveley_last_gdd_auto_sync_ms") || 0);
+  if (!force && Date.now() - lastMs < AUTO_GDD_REFRESH_MS) {
+    fetchForecast(false);
+    return;
+  }
+  localStorage.setItem("aveley_last_gdd_auto_sync_ms", String(Date.now()));
+  fetchForecast(true);
+}
+
 initTabs();
 populateProductSelect();
 renderBatch();
 renderAll();
 syncFixedHeaderOffset();
-fetchForecast(false);
+autoSyncGdd(true);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    autoSyncGdd(false);
+  }
+});
 </script>
 </body>
 </html>
