@@ -1702,9 +1702,16 @@ function importJson(ev) {
   reader.readAsText(file);
 }
 
-function sendTextToLawnMixShortcut(title) {
+async function sendTextToLawnMixShortcut(title) {
   const cleanTitle = String(title || "Lawn Mix").trim();
   const url = `shortcuts://run-shortcut?name=Add%20Lawn%20Mix&input=text&text=${encodeURIComponent(cleanTitle)}`;
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(cleanTitle);
+    }
+  } catch (_) {}
+
   window.location.href = url;
 }
 
