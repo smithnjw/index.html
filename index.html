@@ -1875,7 +1875,21 @@ function renderAll() {
   renderStockTable();
   updateCalc();
 }
+function refreshGddCurveOnOpen() {
+  if (typeof renderAll === "function") {
+    renderAll();
+  } else if (typeof renderGddCurveSvg === "function") {
+    renderGddCurveSvg();
+  }
+}
 
+document.addEventListener("DOMContentLoaded", refreshGddCurveOnOpen);
+window.addEventListener("pageshow", refreshGddCurveOnOpen);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    refreshGddCurveOnOpen();
+  }
+});
 document.getElementById("calcDate").value = todayISO();
 function openGddTargetModal() {
   document.getElementById("gddTargetInput").value = state.gdd.target || 200;
