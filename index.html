@@ -1768,13 +1768,17 @@ function importJson(ev) {
   reader.readAsText(file);
 }
 
-async function sendTextToLawnMixShortcut(title) {
+async function sendTextToLawnMixShortcut(title, dueDateISO = "") {
   const cleanTitle = String(title || "Lawn Mix").trim();
-  const url = `shortcuts://run-shortcut?name=Add%20Lawn%20Mix&input=text&text=${encodeURIComponent(cleanTitle)}`;
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dueDateISO || "").trim())
+    ? `${String(dueDateISO).trim()} 07:00`
+    : "";
+  const payload = JSON.stringify({ title: cleanTitle, date: cleanDate });
+  const url = `shortcuts://run-shortcut?name=Add%20Lawn%20Mix&input=text&text=${encodeURIComponent(payload)}`;
 
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(cleanTitle);
+      await navigator.clipboard.writeText(payload);
     }
   } catch (_) {}
 
@@ -1785,9 +1789,15 @@ function sendReminderToApple(remId) {
   const rem = state.reminders.find(r => r.id === remId);
   if (!rem) return;
   const mixPart = rem.items && rem.items.length
-    ? ` (${rem.items.map(i => `${i.name} ${i.amount}${i.unit || ""}`).join(" + ")})`
+    ? ` (${rem.items.map(i => {
+        const prod = state.products.find(p => p.id === i.productId);
+        const name = prod ? prod.name : i.productId;
+        const amt = ((i.rate * ZONES.total.area) / 100).toFixed(1);
+        const unit = prod ? prod.unit : "";
+        return `${name} ${amt}${unit}`;
+      }).join(" + ")})`
     : "";
-  sendTextToLawnMixShortcut(`${rem.title}${mixPart}`);
+  sendTextToLawnMixShortcut(`${rem.title}${mixPart}`, rem.dueDate);
 }
 
 function sendBatchToReminders() {
@@ -1798,7 +1808,8 @@ function sendBatchToReminders() {
   const customNote = document.getElementById("batchNotes").value.trim();
   const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
   const title = customNote ? `${customNote}: ${mixSummary}` : `Lawn Mix: ${mixSummary}`;
-  sendTextToLawnMixShortcut(title);
+  const dateVal = document.getElementById("calcDate").value || "";
+  sendTextToLawnMixShortcut(title, dateVal);
 }
 
 function sendMowToIcs(zone) {
@@ -1806,8 +1817,7 @@ function sendMowToIcs(zone) {
   const m = state.mowing[zone];
   if (!z || !m) return;
   const targetDate = m.scheduledDate || todayISO();
-  const title = `Mow ${z.name} (${z.area}m²) — ${formatDayAndDate(targetDate)}`;
-  sendTextToLawnMixShortcut(title);
+  sendTextToLawnMixShortcut(`Mow ${z.name} (${z.area}m²)`, targetDate);
 }
 
 function renderGddCurveSvg() {
