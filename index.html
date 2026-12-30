@@ -66,6 +66,17 @@
     font-size: 0.78rem;
     color: var(--muted);
   }
+  .sync-pill {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #86efac;
+    background: rgba(5, 46, 22, 0.85);
+    border: 1px solid rgba(74, 222, 128, 0.35);
+    vertical-align: middle;
+  }
   nav {
     display: flex;
     gap: 4px;
@@ -373,7 +384,7 @@
       </span>
       <div style="min-width:0;">
         <h1>Perth Lawn Planner</h1>
-        <div class="sub">162m&sup2; (Front 130m&sup2; &bull; Back 32m&sup2;) &bull; Water: Wed &amp; Sat AM</div>
+        <div class="sub">162m&sup2; (Front 130m&sup2; &bull; Back 32m&sup2;) &bull; Water: Wed &amp; Sat AM &bull; <span id="gddSyncStatus" class="sync-pill mono">GDD: &mdash;</span></div>
       </div>
     </div>
     <nav>
@@ -829,6 +840,22 @@ function formatDayAndDate(iso) {
   const dow = WEEKDAYS[dt.getDay()];
   return `${dow} ${formatDateDM(iso)}`;
 }
+function formatSyncStamp(ts) {
+  if (!ts) return "not synced";
+  return new Date(ts).toLocaleString("en-AU", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+}
+function updateHeaderSyncBadge(isLive = false) {
+  const el = document.getElementById("gddSyncStatus");
+  if (!el) return;
+  const stamp = formatSyncStamp(state?.gdd?.lastSyncedAt);
+  el.textContent = isLive ? `GDD synced ${stamp}` : `GDD: ${stamp}`;
+}
 function degToCompass(deg) {
   if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return "";
   const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
@@ -881,7 +908,7 @@ function defaultState() {
   return {
     products: JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)),
     reminders: JSON.parse(JSON.stringify(DEFAULT_REMINDERS)),
-    gdd: { accumulated: 142, target: 200, baseTemp: 10, lastPgrDate: "2026-12-03", lastSyncDate: "", lastSyncStatus: "Never synced" },
+    gdd: { accumulated: 142, target: 200, baseTemp: 10, lastPgrDate: "2026-12-03", lastSyncDate: "", lastSyncStatus: "Never synced", lastSyncedAt: 0 },
     mowing: {
       front: { lastDate: "2026-12-19", scheduledDate: "", notes: "" },
       back:  { lastDate: "2026-12-19", scheduledDate: "", notes: "" }
@@ -1307,8 +1334,9 @@ async function fetchForecast(syncGdd = false) {
     btn.disabled = true;
     btn.textContent = "Syncing...";
   }
+  let wasLiveSync = false;
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=-31.78&longitude=115.98&past_days=31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant&timezone=Australia%2FPerth&forecast_days=10`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=-31.78&longitude=115.98&past_days=31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant&timezone=Australia%2FPerth&forecast_days=10&models=ecmwf_ifs025&cell_selection=land`;
     const res = await fetch(url);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
@@ -1337,10 +1365,12 @@ async function fetchForecast(syncGdd = false) {
         state.gdd.accumulated = +(state.gdd.accumulated + added).toFixed(1);
       }
       state.gdd.lastSyncDate = t;
+      state.gdd.lastSyncedAt = Date.now();
       state.gdd.lastSyncStatus = `Synced ${formatDateDM(t)} (${state.gdd.accumulated.toFixed(1)} GDD)`;
+      wasLiveSync = true;
       saveState();
     }
-    srcEl.textContent = `Live Open-Meteo • ${state.gdd.lastSyncStatus || "Aveley"}`;
+    srcEl.textContent = `Open-Meteo ECMWF IFS025 • ${state.gdd.lastSyncStatus || "Aveley"}`;
   } catch (e) {
     const base = new Date();
     const sampleDirs = [225, 240, 180, 90, 110, 210, 230, 135, 90, 220];
@@ -1363,7 +1393,9 @@ async function fetchForecast(syncGdd = false) {
       const estToday = calcDailyGdd(forecastDays[0].tmin, forecastDays[0].tmax, baseTemp);
       state.gdd.accumulated = +(state.gdd.accumulated + estToday).toFixed(1);
       state.gdd.lastSyncDate = todayISO();
+      state.gdd.lastSyncedAt = Date.now();
       state.gdd.lastSyncStatus = `Est +${estToday.toFixed(1)} GDD`;
+      wasLiveSync = true;
       saveState();
     }
     srcEl.textContent = `Offline fallback (${state.gdd.lastSyncStatus || "no sync"})`;
@@ -1376,17 +1408,50 @@ async function fetchForecast(syncGdd = false) {
 
   renderGddAndDue();
   renderForecastGrid();
+  renderGddCurveSvg();
+  updateHeaderSyncBadge(wasLiveSync);
   updateCalc();
 }
 
 function renderForecastGrid() {
   const grid = document.getElementById("forecastGrid");
   if (!grid) return;
+
+  const baseTemp = Number(state.gdd.baseTemp ?? 10);
+  const targetGdd = Number(state.gdd.target) || 200;
+  const warnGdd = Math.round(targetGdd * 0.925);
+  const startDate = state.gdd.lastPgrDate || "";
+  const today = todayISO();
+  let runningGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
+
   grid.innerHTML = forecastDays.map(day => {
     const dow = new Date(day.date + "T00:00:00").getDay();
     const isWater = WATERING_DAYS.includes(dow);
     const tl = getSprayTrafficLight(day);
     const dirTxt = degToCompass(day.windDir);
+    const dailyGdd = calcDailyGdd(day.tmin, day.tmax, baseTemp);
+
+    let projGdd;
+    if (startDate && day.date <= startDate) {
+      runningGdd = 0;
+      projGdd = 0;
+    } else if (day.date < today) {
+      projGdd = null;
+    } else if (day.date === today) {
+      projGdd = runningGdd;
+    } else {
+      runningGdd += dailyGdd;
+      projGdd = runningGdd;
+    }
+
+    const gddPillCls =
+      projGdd === null ? "" :
+      projGdd >= targetGdd ? "danger" :
+      projGdd >= warnGdd   ? "warn" : "ok";
+
+    const gddPillHtml = projGdd !== null
+      ? `<div style="margin-top:4px;"><span class="pill ${gddPillCls} mono" style="display:block;white-space:normal;">GDD ~${Math.round(projGdd)} (+${dailyGdd.toFixed(1)})</span></div>`
+      : "";
 
     const plannedTags = [];
     if (state.mowing.front.scheduledDate === day.date) {
@@ -1417,6 +1482,7 @@ function renderForecastGrid() {
         </div>
         <div class="muted" style="margin-top:2px;">Wind ${Math.round(day.wind)} km/h ${dirTxt ? `(${dirTxt})` : ""}</div>
         <div class="muted">Rain ${day.rain} mm</div>
+        ${gddPillHtml}
         ${plannedTags.join("")}
       </div>
     `;
@@ -1873,6 +1939,7 @@ function renderAll() {
   renderLogs();
   renderProgramTable();
   renderStockTable();
+  updateHeaderSyncBadge(false);
   updateCalc();
 }
 function refreshGddCurveOnOpen() {
@@ -1880,6 +1947,7 @@ function refreshGddCurveOnOpen() {
     renderAll();
   } else if (typeof renderGddCurveSvg === "function") {
     renderGddCurveSvg();
+    updateHeaderSyncBadge(false);
   }
 }
 
