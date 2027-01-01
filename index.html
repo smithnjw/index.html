@@ -417,10 +417,10 @@
           <span id="gddEtaText">ETA: --</span>
         </div>
         <div class="sub" id="gddTargetText">Target: 200 GDD (base 10&deg;C) &bull; Last PGR: --</div>
-        <div class="row" style="margin-top:10px;">
-          <button class="btn small primary" id="manualPgrBtn">Log PGR App (Reset)</button>
-          <button class="btn small" id="setGddTargetBtn">Set GDD Target</button>
-          <button class="btn small" id="refreshWeatherBtn">Refresh Open-Meteo</button>
+        <div class="row" style="margin-top:10px;flex-wrap:nowrap;gap:6px;">
+          <button class="btn small primary" id="manualPgrBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Log PGR (Reset)</button>
+          <button class="btn small" id="setGddTargetBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Set Target</button>
+          <button class="btn small" id="refreshWeatherBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Refresh Wx</button>
         </div>
       </div>
 
@@ -704,10 +704,10 @@
   </div>
 </div>
 
-<!-- REMINDER MODAL -->
+<!-- REMINDER MODAL (ADD & EDIT) -->
 <div class="modal-backdrop" id="remModal">
   <div class="modal">
-    <h3>Add Lawn Reminder</h3>
+    <h3 id="remModalTitle">Add Lawn Reminder</h3>
     <label for="remTitle">Task / Mix Description</label>
     <input type="text" id="remTitle" placeholder="e.g. Moist 200 + Hero 100 + Root 50 (mL/100m²)" />
     <label for="remDueDate">Due Date</label>
@@ -718,12 +718,16 @@
       <option value="14">Every 2 weeks (14 days)</option>
       <option value="28">Every 4 weeks (28 days)</option>
       <option value="30">Monthly (~30 days)</option>
+      <option value="182">Every 6 months (182 days)</option>
     </select>
     <label for="remNote">Notes (optional)</label>
     <input type="text" id="remNote" placeholder="e.g. Water in immediately" />
-    <div class="row" style="margin-top:14px;justify-content:flex-end;">
-      <button class="btn" onclick="closeReminderModal()">Cancel</button>
-      <button class="btn primary" onclick="saveNewReminder()">Save Reminder</button>
+    <div class="row" style="margin-top:14px;justify-content:space-between;">
+      <button class="btn" id="remDeleteBtn" style="display:none;color:#fca5a5;border-color:#991b1b;" onclick="deleteEditingReminder()">Delete</button>
+      <div class="row" style="margin-left:auto;">
+        <button class="btn" onclick="closeReminderModal()">Cancel</button>
+        <button class="btn primary" onclick="saveNewReminder()">Save Reminder</button>
+      </div>
     </div>
   </div>
 </div>
@@ -828,6 +832,9 @@ function todayISO() {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+function escapeAttr(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 function formatDateDM(iso) {
   if (!iso) return "--";
   const parts = iso.split("-");
@@ -881,6 +888,7 @@ let batch = [];
 let forecastDays = [];
 let allWeatherDays = [];
 let activeMowZone = "front";
+let editingReminderId = null;
 let currentPgrEtaDate = todayISO();
 
 function recalcGddFromLastPgr() {
@@ -1008,11 +1016,18 @@ function mowToday(zone) {
   renderAll();
 }
 
-function openMowModal(zone) {
+function clearScheduledMow(zone) {
+  if (!state.mowing[zone]) return;
+  state.mowing[zone].scheduledDate = "";
+  saveState();
+  renderAll();
+}
+
+function openMowModal(zone, forceSchedule = false) {
   activeMowZone = zone;
   const m = state.mowing[zone];
   document.getElementById("mowModalTitle").textContent = `${ZONES[zone].name} Mowing`;
-  document.getElementById("mowMode").value = m.scheduledDate ? "schedule" : "log";
+  document.getElementById("mowMode").value = (forceSchedule || m.scheduledDate) ? "schedule" : "log";
   document.getElementById("mowDate").value = m.scheduledDate || todayISO();
   document.getElementById("mowNotes").value = m.notes || "";
   toggleMowDateLabel();
@@ -1104,15 +1119,32 @@ function saveManualPgr() {
   renderAll();
 }
 
-// REMINDERS
-function openReminderModal() {
-  document.getElementById("remTitle").value = "";
-  document.getElementById("remDueDate").value = todayISO();
-  document.getElementById("remRepeatDays").value = "0";
-  document.getElementById("remNote").value = "";
+// REMINDERS (ADD, EDIT, DELETE, COMPLETE)
+function openReminderModal(remId = null) {
+  editingReminderId = null;
+  const delBtn = document.getElementById("remDeleteBtn");
+  if (remId) {
+    const rem = state.reminders.find(r => r.id === remId);
+    if (!rem) return;
+    editingReminderId = remId;
+    document.getElementById("remModalTitle").textContent = "Edit Task / Reminder";
+    document.getElementById("remTitle").value = rem.title || "";
+    document.getElementById("remDueDate").value = rem.dueDate || todayISO();
+    document.getElementById("remRepeatDays").value = String(rem.repeatDays || 0);
+    document.getElementById("remNote").value = rem.note || "";
+    delBtn.style.display = "inline-block";
+  } else {
+    document.getElementById("remModalTitle").textContent = "Add Lawn Reminder";
+    document.getElementById("remTitle").value = "";
+    document.getElementById("remDueDate").value = todayISO();
+    document.getElementById("remRepeatDays").value = "0";
+    document.getElementById("remNote").value = "";
+    delBtn.style.display = "none";
+  }
   document.getElementById("remModal").classList.add("open");
 }
 function closeReminderModal() {
+  editingReminderId = null;
   document.getElementById("remModal").classList.remove("open");
 }
 function saveNewReminder() {
@@ -1121,17 +1153,50 @@ function saveNewReminder() {
   const dueDate = document.getElementById("remDueDate").value || todayISO();
   const repeatDays = parseInt(document.getElementById("remRepeatDays").value, 10) || 0;
   const note = document.getElementById("remNote").value.trim();
-  state.reminders.push({
-    id: "rem_" + Date.now(),
-    title,
-    dueDate,
-    repeatDays,
-    note,
-    items: []
-  });
+
+  if (editingReminderId) {
+    const rem = state.reminders.find(r => r.id === editingReminderId);
+    if (rem) {
+      rem.title = title;
+      rem.dueDate = dueDate;
+      rem.repeatDays = repeatDays;
+      rem.note = note;
+    }
+  } else {
+    state.reminders.push({
+      id: "rem_" + Date.now(),
+      title,
+      dueDate,
+      repeatDays,
+      note,
+      items: []
+    });
+  }
   saveState();
   closeReminderModal();
   renderAll();
+}
+function deleteEditingReminder() {
+  if (!editingReminderId) return;
+  const id = editingReminderId;
+  closeReminderModal();
+  deleteReminder(id);
+}
+
+function mirrorFutureMixToUpcoming(title, dateVal, notes, items = []) {
+  const t = todayISO();
+  if (!dateVal || dateVal <= t) return;
+  const cleanTitle = String(title || "Lawn Mix").trim();
+  const exists = state.reminders.some(r => r.dueDate === dateVal && r.title === cleanTitle);
+  if (exists) return;
+  state.reminders.push({
+    id: "rem_mix_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    title: cleanTitle,
+    dueDate: dateVal,
+    repeatDays: 0,
+    note: notes ? `Logged mix — ${notes}` : "Logged future mix (stock already deducted)",
+    items
+  });
 }
 
 function completeReminder(remId) {
@@ -1139,8 +1204,9 @@ function completeReminder(remId) {
   if (idx === -1) return;
   const rem = state.reminders[idx];
   const t = todayISO();
+  const alreadyDeducted = /^Logged future mix/i.test(rem.note || "");
 
-  if (Array.isArray(rem.items) && rem.items.length > 0) {
+  if (!alreadyDeducted && Array.isArray(rem.items) && rem.items.length > 0) {
     rem.items.forEach(it => {
       const p = state.products.find(x => x.id === it.productId);
       if (p) {
@@ -1174,6 +1240,33 @@ function deleteReminder(remId) {
   renderAll();
 }
 
+function ensureBatchItemRate(b) {
+  if (typeof b.rate === "number" && !Number.isNaN(b.rate)) return b.rate;
+  const area = ZONES[b.zoneKey]?.area || ZONES.total.area;
+  b.rate = +((b.amount * 100) / area).toFixed(1);
+  return b.rate;
+}
+
+function updateBatchItemRate(idx, rawVal) {
+  const b = batch[idx];
+  if (!b) return;
+  const rate = Math.max(0, parseFloat(rawVal) || 0);
+  const area = ZONES[b.zoneKey]?.area || ZONES.total.area;
+  b.rate = rate;
+  b.amount = (rate * area) / 100;
+  const amtEl = document.getElementById(`batchAmt_${idx}`);
+  if (amtEl) amtEl.textContent = `${b.amount.toFixed(1)} ${b.unit}`;
+}
+
+function updateBatchItemZone(idx, zoneKey) {
+  const b = batch[idx];
+  if (!b || !ZONES[zoneKey]) return;
+  const rate = ensureBatchItemRate(b);
+  b.zoneKey = zoneKey;
+  b.amount = (rate * ZONES[zoneKey].area) / 100;
+  renderBatch();
+}
+
 function loadReminderIntoBatch(remId) {
   const rem = state.reminders.find(r => r.id === remId);
   if (!rem || !Array.isArray(rem.items) || !rem.items.length) return;
@@ -1182,7 +1275,7 @@ function loadReminderIntoBatch(remId) {
     const p = state.products.find(x => x.id === it.productId);
     if (p) {
       const amount = (it.rate * ZONES.total.area) / 100;
-      batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey: "total", amount });
+      batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey: "total", rate: it.rate, amount, noTankMix: !!p.noTankMix });
     }
   });
   document.getElementById("batchNotes").value = rem.title;
@@ -1251,7 +1344,18 @@ function renderGddAndDue() {
       const diff = daysBetween(t, sched);
       const cls = diff < 0 ? "danger" : diff === 0 ? "warn" : "info";
       const lbl = diff < 0 ? "Overdue" : diff === 0 ? "Today" : formatDateDM(sched);
-      itemsHtml.push(`<div class="alert ${cls}"><span class="pill ${cls}">${ZONES[z].name} Mow</span> Scheduled ${formatDayAndDate(sched)} (${lbl}).</div>`);
+      itemsHtml.push(`
+        <div class="rem-item ${diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : ""}">
+          <div style="min-width:0;">
+            <div style="font-weight:600;"><span class="pill ${cls}">${ZONES[z].name} Mow</span> Scheduled ${formatDayAndDate(sched)} (${lbl})</div>
+            ${state.mowing[z].notes ? `<div class="sub" style="margin-top:2px;">${escapeAttr(state.mowing[z].notes)}</div>` : ""}
+          </div>
+          <div class="row" style="flex-shrink:0;">
+            <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}', true)">Edit</button>
+            <button class="btn small" title="Clear Scheduled Mow" onclick="clearScheduledMow('${z}')">&times;</button>
+          </div>
+        </div>
+      `);
     }
   });
 
@@ -1265,14 +1369,16 @@ function renderGddAndDue() {
     itemsHtml.push(`
       <div class="rem-item ${cls}">
         <div style="min-width:0;">
-          <div style="font-weight:600;">${r.title}</div>
+          <div style="font-weight:600;">${escapeAttr(r.title)}</div>
           <div class="sub"><span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>${repeatTxt}</div>
-          ${r.note ? `<div class="sub" style="margin-top:2px;">${r.note}</div>` : ""}
+          ${r.note ? `<div class="sub" style="margin-top:2px;">${escapeAttr(r.note)}</div>` : ""}
         </div>
         <div class="row" style="flex-shrink:0;">
+          <button class="btn small" title="Edit / Change Date" onclick="openReminderModal('${r.id}')">Edit</button>
           <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
           <button class="btn small primary" title="Mark Done & Log" onclick="completeReminder('${r.id}')">Done</button>
+          <button class="btn small" title="Delete Task" aria-label="Delete Task" onclick="deleteReminder('${r.id}')">&times;</button>
         </div>
       </div>
     `);
@@ -1297,11 +1403,12 @@ function renderProgramReminders() {
     return `
       <div class="rem-item">
         <div>
-          <strong>${r.title}</strong>
+          <strong>${escapeAttr(r.title)}</strong>
           <div class="sub">Next: <strong>${formatDayAndDate(r.dueDate)}</strong> (${diff >= 0 ? "in " + diff + "d" : Math.abs(diff) + "d overdue"}) &bull; ${repeatTxt}</div>
-          ${r.note ? `<div class="sub">${r.note}</div>` : ""}
+          ${r.note ? `<div class="sub">${escapeAttr(r.note)}</div>` : ""}
         </div>
         <div class="row">
+          <button class="btn small" onclick="openReminderModal('${r.id}')">Edit</button>
           <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" onclick="loadReminderIntoBatch('${r.id}')">Load Mix</button>` : ""}
           <button class="btn small primary" onclick="completeReminder('${r.id}')">Done</button>
@@ -1402,7 +1509,7 @@ async function fetchForecast(syncGdd = false) {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "Refresh Open-Meteo";
+      btn.textContent = "Refresh Wx";
     }
   }
 
@@ -1466,7 +1573,7 @@ function renderForecastGrid() {
     state.reminders.forEach(r => {
       if (r.dueDate === day.date) {
         const shortTitle = r.title.length > 26 ? r.title.slice(0, 24) + "…" : r.title;
-        plannedTags.push(`<span class="pill info" title="${r.title.replace(/"/g, '&quot;')}" style="display:block;margin-top:4px;white-space:normal;">&#128197; ${shortTitle}</span>`);
+        plannedTags.push(`<span class="pill info" title="${escapeAttr(r.title)}" style="display:block;margin-top:4px;white-space:normal;">&#128197; ${escapeAttr(shortTitle)}</span>`);
       }
     });
 
@@ -1568,7 +1675,7 @@ function addCalcToBatch() {
     return;
   }
 
-  batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey, amount, noTankMix: !!p.noTankMix });
+  batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey, rate, amount, noTankMix: !!p.noTankMix });
   renderBatch();
 }
 
@@ -1587,12 +1694,28 @@ function renderBatch() {
     el.innerHTML = `<div class="muted">No products added yet.</div>`;
     return;
   }
-  el.innerHTML = batch.map((b, i) => `
-    <div class="batch-item">
-      <div><strong>${b.name}</strong> &bull; ${ZONES[b.zoneKey].name}<br><span class="mono">${b.amount.toFixed(1)} ${b.unit}</span></div>
-      <button class="btn small" onclick="removeBatchItem(${i})">&times;</button>
-    </div>
-  `).join("");
+  el.innerHTML = batch.map((b, i) => {
+    const rate = ensureBatchItemRate(b);
+    return `
+      <div class="batch-item" style="align-items:flex-start;">
+        <div style="flex:1 1 auto;min-width:0;">
+          <strong>${escapeAttr(b.name)}</strong>
+          <div class="row" style="margin-top:6px;gap:6px;">
+            <select aria-label="Zone" onchange="updateBatchItemZone(${i}, this.value)" style="width:auto;padding:4px 7px;font-size:0.78rem;">
+              <option value="total" ${b.zoneKey === "total" ? "selected" : ""}>Both (162m&sup2;)</option>
+              <option value="front" ${b.zoneKey === "front" ? "selected" : ""}>Front (130m&sup2;)</option>
+              <option value="back" ${b.zoneKey === "back" ? "selected" : ""}>Back (32m&sup2;)</option>
+            </select>
+            <input type="number" step="any" min="0" value="${rate}" aria-label="Rate per 100m²"
+              oninput="updateBatchItemRate(${i}, this.value)"
+              style="width:74px;padding:4px 7px;font-size:0.8rem;" />
+            <span class="sub mono">${b.unit}/100m&sup2; = <strong id="batchAmt_${i}" style="color:var(--accent);">${b.amount.toFixed(1)} ${b.unit}</strong></span>
+          </div>
+        </div>
+        <button class="btn small" onclick="removeBatchItem(${i})">&times;</button>
+      </div>
+    `;
+  }).join("");
 }
 
 function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
@@ -1629,6 +1752,12 @@ function logSingleCalc() {
   const dateVal = document.getElementById("calcDate").value || todayISO();
   const notes = document.getElementById("batchNotes").value.trim();
   applyProductLog(p.id, zoneKey, amount, dateVal, notes);
+  mirrorFutureMixToUpcoming(
+    `${p.name} ${amount.toFixed(1)} ${p.unit} (${ZONES[zoneKey].name})`,
+    dateVal,
+    notes,
+    [{ productId: p.id, rate }]
+  );
   saveState();
   renderAll();
 }
@@ -1637,7 +1766,11 @@ function logBatch() {
   if (!batch.length) return;
   const dateVal = document.getElementById("calcDate").value || todayISO();
   const notes = document.getElementById("batchNotes").value.trim();
+  const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
+  const taskTitle = notes ? `${notes}: ${mixSummary}` : `Lawn Mix: ${mixSummary}`;
+  const presetItems = batch.map(b => ({ productId: b.productId, rate: ensureBatchItemRate(b) }));
   batch.forEach(b => applyProductLog(b.productId, b.zoneKey, b.amount, dateVal, notes));
+  mirrorFutureMixToUpcoming(taskTitle, dateVal, notes, presetItems);
   batch = [];
   saveState();
   renderBatch();
@@ -1662,7 +1795,7 @@ function renderLogs() {
       <td class="mono">${formatDateDM(l.date)}</td>
       <td><span class="pill ${l.kind === "mow" ? "ok" : "info"}">${l.kind === "mow" ? "Mow" : "App"}</span></td>
       <td>${ZONES[l.zone]?.name || l.zone}</td>
-      <td>${l.summary}</td>
+      <td>${escapeAttr(l.summary)}</td>
       <td><button class="btn small" onclick="deleteLog('${l.id}')">&times;</button></td>
     </tr>
   `).join("");
