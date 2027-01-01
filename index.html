@@ -260,12 +260,33 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 9px 10px;
+    padding: 10px 12px;
     border-radius: 8px;
     background: var(--panel-2);
     border: 1px solid var(--border);
-    margin-bottom: 7px;
+    margin-bottom: 8px;
     font-size: 0.83rem;
+  }
+  .rem-body {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .rem-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .rem-item .pill {
+    white-space: nowrap;
+  }
+  .rem-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+    align-items: center;
   }
   .rem-item.due-soon { border-color: #b45309; background: rgba(180, 83, 9, 0.14); }
   .rem-item.overdue  { border-color: #b91c1c; background: rgba(185, 28, 28, 0.16); }
@@ -354,6 +375,16 @@
   @media (max-width: 640px) {
     .mow-pair-grid {
       grid-template-columns: 1fr;
+    }
+    .rem-item {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .rem-actions {
+      width: 100%;
+      justify-content: flex-end;
+      flex-wrap: wrap;
     }
   }
 </style>
@@ -459,8 +490,7 @@
           <div style="margin-top:8px;font-weight:700;" id="frontLastText">Last: --</div>
           <div class="sub" id="frontNextText">Next: As required</div>
           <div class="row" style="margin-top:10px;">
-            <button class="btn small primary" onclick="mowToday('front')">Mowed Today</button>
-            <button class="btn small" onclick="openMowModal('front')">Log / Schedule</button>
+            <button class="btn small" onclick="openMowModal('front')">Edit</button>
             <button class="btn small" onclick="sendMowToIcs('front')" title="Send Front Lawn mowing to Reminders" aria-label="Send Front Lawn mowing to Reminders">&#128276;</button>
           </div>
         </div>
@@ -473,8 +503,7 @@
           <div style="margin-top:8px;font-weight:700;" id="backLastText">Last: --</div>
           <div class="sub" id="backNextText">Next: As required</div>
           <div class="row" style="margin-top:10px;">
-            <button class="btn small primary" onclick="mowToday('back')">Mowed Today</button>
-            <button class="btn small" onclick="openMowModal('back')">Log / Schedule</button>
+            <button class="btn small" onclick="openMowModal('back')">Edit</button>
             <button class="btn small" onclick="sendMowToIcs('back')" title="Send Back Lawn mowing to Reminders" aria-label="Send Back Lawn mowing to Reminders">&#128276;</button>
           </div>
         </div>
@@ -687,19 +716,18 @@
 <div class="modal-backdrop" id="mowModal">
   <div class="modal">
     <h3 id="mowModalTitle">Front Lawn Mowing</h3>
-    <label for="mowMode">Action</label>
-    <select id="mowMode" onchange="toggleMowDateLabel()">
-      <option value="log">Log Completed Mow</option>
-      <option value="schedule">Schedule Upcoming Mow</option>
-      <option value="clear_schedule">Clear Scheduled Date (As Required)</option>
-    </select>
-    <label for="mowDate" id="mowDateLabel">Date</label>
-    <input type="date" id="mowDate" />
+    <label for="mowLastDate">Last Mow Date</label>
+    <input type="date" id="mowLastDate" />
+    <label for="mowSchedDate">Scheduled Mow Date (blank = As required)</label>
+    <input type="date" id="mowSchedDate" />
     <label for="mowNotes">Notes</label>
     <input type="text" id="mowNotes" placeholder="e.g. Catcher on, deck height 35mm" />
-    <div class="row" style="margin-top:14px;justify-content:flex-end;">
-      <button class="btn" onclick="closeMowModal()">Cancel</button>
-      <button class="btn primary" onclick="saveMowModal()">Save</button>
+    <div class="row" style="margin-top:14px;justify-content:space-between;">
+      <button class="btn small" type="button" onclick="clearMowScheduleInModal()">Clear Sched</button>
+      <div class="row">
+        <button class="btn" onclick="closeMowModal()">Cancel</button>
+        <button class="btn primary" onclick="saveMowModal()">Save</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1000,22 +1028,6 @@ function renderMowingCards() {
   });
 }
 
-function mowToday(zone) {
-  const t = todayISO();
-  state.mowing[zone].lastDate = t;
-  state.mowing[zone].scheduledDate = "";
-  state.logs.unshift({
-    id: "m_" + Date.now() + "_" + zone,
-    ts: Date.now(),
-    date: t,
-    kind: "mow",
-    zone,
-    summary: `${ZONES[zone].name} mowed (As required)`
-  });
-  saveState();
-  renderAll();
-}
-
 function clearScheduledMow(zone) {
   if (!state.mowing[zone]) return;
   state.mowing[zone].scheduledDate = "";
@@ -1023,14 +1035,13 @@ function clearScheduledMow(zone) {
   renderAll();
 }
 
-function openMowModal(zone, forceSchedule = false) {
+function openMowModal(zone) {
   activeMowZone = zone;
   const m = state.mowing[zone];
   document.getElementById("mowModalTitle").textContent = `${ZONES[zone].name} Mowing`;
-  document.getElementById("mowMode").value = (forceSchedule || m.scheduledDate) ? "schedule" : "log";
-  document.getElementById("mowDate").value = m.scheduledDate || todayISO();
+  document.getElementById("mowLastDate").value = m.lastDate || todayISO();
+  document.getElementById("mowSchedDate").value = m.scheduledDate || "";
   document.getElementById("mowNotes").value = m.notes || "";
-  toggleMowDateLabel();
   document.getElementById("mowModal").classList.add("open");
 }
 
@@ -1038,42 +1049,30 @@ function closeMowModal() {
   document.getElementById("mowModal").classList.remove("open");
 }
 
-function toggleMowDateLabel() {
-  const mode = document.getElementById("mowMode").value;
-  const lbl = document.getElementById("mowDateLabel");
-  const inp = document.getElementById("mowDate");
-  if (mode === "clear_schedule") {
-    lbl.style.display = "none";
-    inp.style.display = "none";
-  } else {
-    lbl.style.display = "block";
-    inp.style.display = "block";
-    lbl.textContent = mode === "schedule" ? "Scheduled Mow Date" : "Completed Mow Date";
-  }
+function clearMowScheduleInModal() {
+  document.getElementById("mowSchedDate").value = "";
 }
 
 function saveMowModal() {
-  const mode = document.getElementById("mowMode").value;
-  const dateVal = document.getElementById("mowDate").value || todayISO();
+  const lastVal = document.getElementById("mowLastDate").value || "";
+  const schedVal = document.getElementById("mowSchedDate").value || "";
   const notes = document.getElementById("mowNotes").value.trim();
   const m = state.mowing[activeMowZone];
+  const prevLast = m.lastDate || "";
+
+  if (lastVal) m.lastDate = lastVal;
+  m.scheduledDate = schedVal;
   m.notes = notes;
 
-  if (mode === "log") {
-    m.lastDate = dateVal;
-    m.scheduledDate = "";
+  if (lastVal && lastVal !== prevLast) {
     state.logs.unshift({
       id: "m_" + Date.now(),
       ts: Date.now(),
-      date: dateVal,
+      date: lastVal,
       kind: "mow",
       zone: activeMowZone,
       summary: `${ZONES[activeMowZone].name} mowed${notes ? " (" + notes + ")" : ""}`
     });
-  } else if (mode === "schedule") {
-    m.scheduledDate = dateVal;
-  } else {
-    m.scheduledDate = "";
   }
 
   saveState();
@@ -1346,12 +1345,15 @@ function renderGddAndDue() {
       const lbl = diff < 0 ? "Overdue" : diff === 0 ? "Today" : formatDateDM(sched);
       itemsHtml.push(`
         <div class="rem-item ${diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : ""}">
-          <div style="min-width:0;">
-            <div style="font-weight:600;"><span class="pill ${cls}">${ZONES[z].name} Mow</span> Scheduled ${formatDayAndDate(sched)} (${lbl})</div>
-            ${state.mowing[z].notes ? `<div class="sub" style="margin-top:2px;">${escapeAttr(state.mowing[z].notes)}</div>` : ""}
+          <div class="rem-body">
+            <div style="font-weight:600;">${ZONES[z].name} Mow</div>
+            <div class="rem-meta">
+              <span class="pill ${cls}">${formatDayAndDate(sched)} (${lbl})</span>
+            </div>
+            ${state.mowing[z].notes ? `<div class="sub" style="margin-top:3px;">${escapeAttr(state.mowing[z].notes)}</div>` : ""}
           </div>
-          <div class="row" style="flex-shrink:0;">
-            <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}', true)">Edit</button>
+          <div class="rem-actions">
+            <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}')">Edit</button>
             <button class="btn small" title="Clear Scheduled Mow" onclick="clearScheduledMow('${z}')">&times;</button>
           </div>
         </div>
@@ -1365,15 +1367,18 @@ function renderGddAndDue() {
     const cls = diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : "";
     const badgeCls = diff < 0 ? "danger" : diff === 0 ? "warn" : diff <= 5 ? "warn" : "info";
     const whenTxt = diff < 0 ? `${Math.abs(diff)}d overdue` : diff === 0 ? "Today" : `in ${diff}d`;
-    const repeatTxt = r.repeatDays ? ` • Every ${r.repeatDays}d` : "";
+    const repeatTxt = r.repeatDays ? `Every ${r.repeatDays}d` : "";
     itemsHtml.push(`
       <div class="rem-item ${cls}">
-        <div style="min-width:0;">
+        <div class="rem-body">
           <div style="font-weight:600;">${escapeAttr(r.title)}</div>
-          <div class="sub"><span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>${repeatTxt}</div>
-          ${r.note ? `<div class="sub" style="margin-top:2px;">${escapeAttr(r.note)}</div>` : ""}
+          <div class="rem-meta">
+            <span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>
+            ${repeatTxt ? `<span class="sub">${repeatTxt}</span>` : ""}
+          </div>
+          ${r.note ? `<div class="sub" style="margin-top:3px;">${escapeAttr(r.note)}</div>` : ""}
         </div>
-        <div class="row" style="flex-shrink:0;">
+        <div class="rem-actions">
           <button class="btn small" title="Edit / Change Date" onclick="openReminderModal('${r.id}')">Edit</button>
           <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
@@ -1402,12 +1407,15 @@ function renderProgramReminders() {
     const repeatTxt = r.repeatDays ? `Every ${r.repeatDays} days` : "One-off";
     return `
       <div class="rem-item">
-        <div>
+        <div class="rem-body">
           <strong>${escapeAttr(r.title)}</strong>
-          <div class="sub">Next: <strong>${formatDayAndDate(r.dueDate)}</strong> (${diff >= 0 ? "in " + diff + "d" : Math.abs(diff) + "d overdue"}) &bull; ${repeatTxt}</div>
-          ${r.note ? `<div class="sub">${escapeAttr(r.note)}</div>` : ""}
+          <div class="rem-meta">
+            <span class="pill info">${formatDayAndDate(r.dueDate)} (${diff >= 0 ? "in " + diff + "d" : Math.abs(diff) + "d overdue"})</span>
+            <span class="sub">${repeatTxt}</span>
+          </div>
+          ${r.note ? `<div class="sub" style="margin-top:3px;">${escapeAttr(r.note)}</div>` : ""}
         </div>
-        <div class="row">
+        <div class="rem-actions">
           <button class="btn small" onclick="openReminderModal('${r.id}')">Edit</button>
           <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
           ${r.items && r.items.length ? `<button class="btn small" onclick="loadReminderIntoBatch('${r.id}')">Load Mix</button>` : ""}
