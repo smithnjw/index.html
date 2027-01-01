@@ -1331,64 +1331,84 @@ function renderGddAndDue() {
 
   const t = todayISO();
   const dueEl = document.getElementById("dueList");
-  const itemsHtml = [];
+  const headerAlerts = [];
 
   if (g.accumulated >= g.target) {
-    itemsHtml.push(`<div class="alert warn"><span class="pill warn">PGR Due</span> Astro 120 ME reached ${Math.round(g.accumulated)}/${g.target} GDD.</div>`);
+    headerAlerts.push(`<div class="alert warn"><span class="pill warn">PGR Due</span> Astro 120 ME reached ${Math.round(g.accumulated)}/${g.target} GDD.</div>`);
   }
+
+  const combinedTasks = [];
 
   ["front", "back"].forEach(z => {
     const sched = state.mowing[z].scheduledDate;
     if (sched) {
       const diff = daysBetween(t, sched);
-      const cls = diff < 0 ? "danger" : diff === 0 ? "warn" : "info";
-      const lbl = diff < 0 ? "Overdue" : diff === 0 ? "Today" : formatDateDM(sched);
-      itemsHtml.push(`
-        <div class="rem-item ${diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : ""}">
-          <div class="rem-body">
-            <div style="font-weight:600;">${ZONES[z].name} Mow</div>
-            <div class="rem-meta">
-              <span class="pill ${cls}">${formatDayAndDate(sched)} (${lbl})</span>
+      const cls = diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : "";
+      const badgeCls = diff < 0 ? "danger" : diff === 0 ? "warn" : diff <= 5 ? "warn" : "info";
+      const whenTxt = diff < 0 ? `${Math.abs(diff)}d overdue` : diff === 0 ? "Today" : `in ${diff}d`;
+      const noteHtml = state.mowing[z].notes
+        ? `<div class="sub" style="margin-top:3px;">${escapeAttr(state.mowing[z].notes)}</div>`
+        : "";
+      combinedTasks.push({
+        dueDate: sched,
+        title: `${ZONES[z].name} Mow`,
+        html: `
+          <div class="rem-item ${cls}">
+            <div class="rem-body">
+              <div style="font-weight:600;">${ZONES[z].name} Mow</div>
+              <div class="rem-meta">
+                <span class="pill ${badgeCls}">${formatDayAndDate(sched)} (${whenTxt})</span>
+              </div>
+              ${noteHtml}
             </div>
-            ${state.mowing[z].notes ? `<div class="sub" style="margin-top:3px;">${escapeAttr(state.mowing[z].notes)}</div>` : ""}
+            <div class="rem-actions">
+              <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}')">Edit</button>
+              <button class="btn small" title="Clear Scheduled Mow" onclick="clearScheduledMow('${z}')">&times;</button>
+            </div>
           </div>
-          <div class="rem-actions">
-            <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}')">Edit</button>
-            <button class="btn small" title="Clear Scheduled Mow" onclick="clearScheduledMow('${z}')">&times;</button>
-          </div>
-        </div>
-      `);
+        `
+      });
     }
   });
 
-  const sortedRems = [...state.reminders].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  sortedRems.forEach(r => {
+  state.reminders.forEach(r => {
     const diff = daysBetween(t, r.dueDate);
     const cls = diff < 0 ? "overdue" : diff <= 3 ? "due-soon" : "";
     const badgeCls = diff < 0 ? "danger" : diff === 0 ? "warn" : diff <= 5 ? "warn" : "info";
     const whenTxt = diff < 0 ? `${Math.abs(diff)}d overdue` : diff === 0 ? "Today" : `in ${diff}d`;
     const repeatTxt = r.repeatDays ? `Every ${r.repeatDays}d` : "";
-    itemsHtml.push(`
-      <div class="rem-item ${cls}">
-        <div class="rem-body">
-          <div style="font-weight:600;">${escapeAttr(r.title)}</div>
-          <div class="rem-meta">
-            <span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>
-            ${repeatTxt ? `<span class="sub">${repeatTxt}</span>` : ""}
+    combinedTasks.push({
+      dueDate: r.dueDate,
+      title: r.title,
+      html: `
+        <div class="rem-item ${cls}">
+          <div class="rem-body">
+            <div style="font-weight:600;">${escapeAttr(r.title)}</div>
+            <div class="rem-meta">
+              <span class="pill ${badgeCls}">${formatDayAndDate(r.dueDate)} (${whenTxt})</span>
+              ${repeatTxt ? `<span class="sub">${repeatTxt}</span>` : ""}
+            </div>
+            ${r.note ? `<div class="sub" style="margin-top:3px;">${escapeAttr(r.note)}</div>` : ""}
           </div>
-          ${r.note ? `<div class="sub" style="margin-top:3px;">${escapeAttr(r.note)}</div>` : ""}
+          <div class="rem-actions">
+            <button class="btn small" title="Edit / Change Date" onclick="openReminderModal('${r.id}')">Edit</button>
+            <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
+            ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
+            <button class="btn small primary" title="Mark Done & Log" onclick="completeReminder('${r.id}')">Done</button>
+            <button class="btn small" title="Delete Task" aria-label="Delete Task" onclick="deleteReminder('${r.id}')">&times;</button>
+          </div>
         </div>
-        <div class="rem-actions">
-          <button class="btn small" title="Edit / Change Date" onclick="openReminderModal('${r.id}')">Edit</button>
-          <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendReminderToApple('${r.id}')">&#128276;</button>
-          ${r.items && r.items.length ? `<button class="btn small" title="Load into Tank Batch" onclick="loadReminderIntoBatch('${r.id}')">Mix</button>` : ""}
-          <button class="btn small primary" title="Mark Done & Log" onclick="completeReminder('${r.id}')">Done</button>
-          <button class="btn small" title="Delete Task" aria-label="Delete Task" onclick="deleteReminder('${r.id}')">&times;</button>
-        </div>
-      </div>
-    `);
+      `
+    });
   });
 
+  combinedTasks.sort((a, b) => {
+    const cmp = (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
+    if (cmp !== 0) return cmp;
+    return a.title.localeCompare(b.title);
+  });
+
+  const itemsHtml = [...headerAlerts, ...combinedTasks.map(x => x.html)];
   dueEl.innerHTML = itemsHtml.length
     ? itemsHtml.join("")
     : `<div class="muted">No upcoming reminders. Mowing is As Required; PGR is below ${g.target} GDD.</div>`;
