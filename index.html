@@ -491,23 +491,32 @@
         </div>
       </div>
 
-      <div class="card curve-card">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-          <h2 style="margin:0;">PGR Suppression &amp; Rebound Curve</h2>
-          <span class="sub" id="gddCurveLegend">Active vs Previous Cycle (<span id="gddCurveTargetSpan">200</span> GDD)</span>
+      <div class="card curve-card" style="position:relative;">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
+          <div>
+            <h2 style="margin:0;">Control Prediction</h2>
+            <div class="sub" id="gddCurveSummaryTop" style="margin-top:2px;">Last application --</div>
+            <div class="sub" id="gddCurveSummarySub" style="margin-top:1px;">Peak -- &bull; Control lasts --</div>
+          </div>
+          <span class="sub" style="font-size:0.72rem;">Growth suppression %</span>
         </div>
-        <div class="curve-wrap">
-          <svg id="gddCurveSvg" viewBox="0 0 760 290" preserveAspectRatio="none" class="gdd-curve-svg"></svg>
+
+        <div id="gddCurveTooltip" style="display:none;position:absolute;top:54px;left:56px;z-index:10;background:rgba(15,23,18,0.95);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:0.75rem;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,0.45);"></div>
+
+        <div class="curve-wrap" style="margin-top:6px;">
+          <svg id="gddCurveSvg" viewBox="0 0 760 280" preserveAspectRatio="none" class="gdd-curve-svg" style="touch-action:pan-y;cursor:crosshair;"></svg>
         </div>
-        <div class="row" style="margin-top:8px;gap:14px;font-size:0.75rem;color:var(--muted);">
-          <span><strong style="color:#4ade80;">&mdash;</strong> Active PGR Cycle</span>
-          <span><strong style="color:#c084fc;">--</strong> Previous PGR Cycle</span>
-          <span><strong style="color:#f59e0b;">--</strong> Rebound Surge</span>
-          <span><strong style="color:#38bdf8;">&bull;</strong> Today / Current GDD</span>
-          <span><strong style="color:#ef4444;">&brvbar;</strong> <span id="gddLegendTargetSpan">200</span> GDD Target</span>
+
+        <div class="row" style="margin-top:8px;gap:14px;font-size:0.74rem;color:var(--muted);">
+          <span><strong style="color:#22c55e;">&mdash;</strong> Recorded weather</span>
+          <span><strong style="color:#38bdf8;">&mdash;</strong> Forecast</span>
+          <span><strong style="color:#94a3b8;">--</strong> Long-term average</span>
+          <span style="margin-left:auto;font-size:0.71rem;">Tap/hover chart for daily GDD</span>
+        </div>
+        <div class="sub" style="margin-top:4px;font-size:0.71rem;">
+          Above 0% = growth slowed by Astro 120 ME. Below 0% (shaded) = rebound, when turf grows faster than untreated grass.
         </div>
       </div>
-    </div>
 
     <div class="gdd-sub-grid">
       <div class="card">
@@ -2216,157 +2225,309 @@ function renderGddCurveSvg() {
   if (!svg) return;
 
   const target = Number(state.gdd.target) || 200;
-  const warn = Math.round(target * 0.925);
   const baseTemp = Number(state.gdd.baseTemp ?? 10);
   const tIso = todayISO();
   const currentGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
 
+  // Find last PGR log (for date & rate)
   const pgrLogs = state.logs
     .filter(l => l.productId === "astro")
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const startDate = state.gdd.lastPgrDate || (pgrLogs[0] && pgrLogs[0].date) || addDaysISO(tIso, -21);
+  const lastLog = pgrLogs[0] || null;
+  const startDate = state.gdd.lastPgrDate || (lastLog && lastLog.date) || addDaysISO(tIso, -14);
 
-  // Build continuous GDD timeline: Previous PGR application -> Today -> 10-day Forecast
+  let appliedRate = 20;
+  if (lastLog) {
+    const rateMatch = String(lastLog.summary || "").match(/(\d+(?:\.\d+)?)\s*(?:mL)?\/100m/i);
+    if (rateMatch) {
+      appliedRate = parseFloat(rateMatch[1]);
+    } else if (lastLog.amount && ZONES[lastLog.zone]?.area) {
+      appliedRate = +((lastLog.amount * 100) / ZONES[lastLog.zone].area).toFixed(1);
+    }
+  }
+  const appliedTotalMl = lastLog && lastLog.amount
+    ? Number(lastLog.amount).toFixed(1)
+    : ((appliedRate * ZONES.total.area) / 100).toFixed(1);
+
+  // Smooth bell-shaped suppression curve peaking ~38-42% around 28% of target GDD,
+  // crossing 0% at target GDD, dipping into rebound (~-13%), then recovering back to 0%
+  const peakMax = Math.min(48, Math.max(30, 26 + appliedRate * 0.65));
+  function suppressionAtGdd(g) {
+    const r = Math.max(0, g) / target;
+    if (r <= 0.28) {
+      const u = r / 0.28;
+      // Smooth ease-out rise from 0% to peakMax
+      return peakMax * Math.sin((u * Math.PI) / 2);
+    }
+    if (r <= 1.0) {
+      const u = (r - 0.28) / 0.72;
+      // Smooth cosine decay from peakMax down to 0% at target GDD
+      return peakMax * Math.cos((u * Math.PI) / 2);
+    }
+    if (r <= 1.85) {
+      const u = (r - 1.0) / 0.85;
+      // Smooth rebound dip below 0% (-13.5% max) and gradual recovery back to 0%
+      return -13.5 * Math.sin(u * Math.PI);
+    }
+    return 0;
+  }
+
+  // Build daily timeline: startDate -> Today (recorded) -> Forecast -> Long-term average tail
   const series = [];
   const histDays = allWeatherDays.filter(d => d.date >= startDate && d.date <= tIso);
 
-  if (histDays.length > 1) {
+  if (histDays.length > 0) {
     let acc = 0;
     histDays.forEach((d, idx) => {
-      if (idx > 0) acc += calcDailyGdd(d.tmin, d.tmax, baseTemp);
-      series.push({ date: d.date, gdd: acc, kind: d.date === tIso ? "today" : "past" });
+      const daily = idx === 0 ? 0 : calcDailyGdd(d.tmin, d.tmax, baseTemp);
+      acc += daily;
+      series.push({
+        date: d.date,
+        gdd: acc,
+        dailyGdd: idx === 0 ? calcDailyGdd(d.tmin, d.tmax, baseTemp) : daily,
+        source: "Recorded weather",
+        seg: "recorded"
+      });
     });
-    // Anchor final historical GDD to synced state if available
-    const scale = series[series.length - 1].gdd > 0 ? currentGdd / series[series.length - 1].gdd : 1;
-    if (series.length > 1 && Math.abs(scale - 1) < 0.5) {
-      series.forEach(pt => { pt.gdd = +(pt.gdd * scale).toFixed(1); });
+    // Anchor Today's cumulative GDD to synced state.gdd.accumulated
+    const lastHistGdd = series[series.length - 1].gdd;
+    if (series.length > 1 && lastHistGdd > 0) {
+      const ratio = currentGdd / lastHistGdd;
+      series.forEach((pt, idx) => {
+        pt.gdd = idx === 0 ? 0 : +(pt.gdd * ratio).toFixed(1);
+      });
     }
     series[series.length - 1].gdd = currentGdd;
   } else {
-    const spanDays = Math.max(1, daysBetween(startDate, tIso));
-    series.push({ date: startDate, gdd: 0, kind: "past" });
-    series.push({ date: tIso, gdd: currentGdd, kind: "today" });
-    if (spanDays > 1) {
-      series.splice(1, 0, { date: addDaysISO(startDate, Math.floor(spanDays / 2)), gdd: +(currentGdd * 0.5).toFixed(1), kind: "past" });
+    const gap = Math.max(1, daysBetween(startDate, tIso));
+    for (let d = 0; d <= gap; d++) {
+      const iso = addDaysISO(startDate, d);
+      const g = +(currentGdd * (d / gap)).toFixed(1);
+      series.push({
+        date: iso,
+        gdd: g,
+        dailyGdd: +(currentGdd / gap).toFixed(1),
+        source: "Recorded weather",
+        seg: "recorded"
+      });
     }
   }
 
-  let runningForecastGdd = currentGdd;
-  forecastDays.forEach(d => {
-    if (d.date <= tIso) return;
-    runningForecastGdd += calcDailyGdd(d.tmin, d.tmax, baseTemp);
-    series.push({ date: d.date, gdd: +runningForecastGdd.toFixed(1), kind: "forecast" });
+  // Forecast days (solid blue)
+  let runGdd = currentGdd;
+  const fcSorted = [...forecastDays].filter(d => d.date > tIso).sort((a, b) => a.date.localeCompare(b.date));
+  fcSorted.forEach(d => {
+    const daily = calcDailyGdd(d.tmin, d.tmax, baseTemp);
+    runGdd += daily;
+    series.push({
+      date: d.date,
+      gdd: +runGdd.toFixed(1),
+      dailyGdd: +daily.toFixed(1),
+      source: "Forecast",
+      seg: "forecast"
+    });
   });
 
-  // Ensure a short rebound tail past target so the full cycle is visible
-  const avgDailyGdd = forecastDays.length
-    ? Math.max(4, forecastDays.reduce((acc, d) => acc + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0) / forecastDays.length)
-    : 14;
-  const lastPt = series[series.length - 1];
-  const tailTargetGdd = Math.max(target * 1.35, lastPt.gdd + avgDailyGdd * 4);
-  let tailIdx = 1;
-  let tailGdd = lastPt.gdd;
-  while (tailGdd < tailTargetGdd && tailIdx <= 14) {
-    tailGdd += avgDailyGdd;
-    series.push({ date: addDaysISO(lastPt.date, tailIdx), gdd: +tailGdd.toFixed(1), kind: "forecast" });
-    tailIdx++;
+  // Long-term average tail (dashed) until rebound returns cleanly to 0% (~1.95 * target GDD)
+  const avgDailyGdd = fcSorted.length
+    ? Math.max(5, fcSorted.reduce((s, d) => s + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0) / fcSorted.length)
+    : 15;
+  const endTargetGdd = target * 1.95;
+  let lastDate = series[series.length - 1].date;
+  let guard = 0;
+  while (runGdd < endTargetGdd && guard < 24) {
+    lastDate = addDaysISO(lastDate, 1);
+    runGdd += avgDailyGdd;
+    series.push({
+      date: lastDate,
+      gdd: +runGdd.toFixed(1),
+      dailyGdd: +avgDailyGdd.toFixed(1),
+      source: "Long-term average",
+      seg: "longterm"
+    });
+    guard++;
   }
 
-  function pgrSuppressionPct(g) {
-    const r = g / target;
-    if (r <= 0.18) {
-      return 46 * Math.sin(((r / 0.18) * Math.PI) / 2);
-    }
-    if (r <= 1.0) {
-      return 46 * Math.cos((((r - 0.18) / 0.82) * Math.PI) / 2);
-    }
-    const u = Math.min(1.5, (r - 1.0) / 0.35);
-    return -32 * Math.sin(Math.min(Math.PI * 0.65, u * (Math.PI / 2)));
+  // Compute suppression % for every day
+  series.forEach(pt => {
+    pt.supp = +suppressionAtGdd(pt.gdd).toFixed(1);
+  });
+
+  // Update summary header text above chart
+  const peakPt = series.reduce((best, p) => (p.supp > best.supp ? p : best), series[0]);
+  const reapplyPt = series.find((p, i) => i > 0 && p.gdd >= target) || series[series.length - 1];
+  const controlDays = Math.max(1, daysBetween(startDate, reapplyPt.date));
+
+  const topEl = document.getElementById("gddCurveSummaryTop");
+  const subEl = document.getElementById("gddCurveSummarySub");
+  if (topEl) {
+    topEl.textContent = `Last application ${formatDayAndDate(startDate)} at ${appliedRate} mL/100m² (${appliedTotalMl} mL total)`;
+  }
+  if (subEl) {
+    subEl.innerHTML = `Peak ~${Math.round(peakPt.supp)}% around ${formatDayAndDate(peakPt.date)} &bull; <span style="color:#fde68a;">Control lasts ~${controlDays} days (${target} GDD) &rarr; reapply around ${formatDayAndDate(reapplyPt.date)}</span>`;
   }
 
-  const maxGdd = Math.max(target * 1.3, ...series.map(p => p.gdd));
-  const W = 760, H = 290;
-  const padL = 48, padR = 20, padT = 22, padB = 46;
+  // SVG Layout
+  const W = 760, H = 280;
+  const padL = 22, padR = 44, padT = 26, padB = 34;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
-  const minEff = -40, maxEff = 55;
+  const minY = -20, maxY = 60;
 
   const xAt = i => padL + (series.length > 1 ? (i / (series.length - 1)) * plotW : 0);
-  const yAt = eff => padT + ((maxEff - Math.min(maxEff, Math.max(minEff, eff))) / (maxEff - minEff)) * plotH;
-  const yBase = yAt(0);
+  const yAt = val => padT + ((maxY - Math.min(maxY, Math.max(minY, val))) / (maxY - minY)) * plotH;
+  const yZero = yAt(0);
 
-  const pts = series.map((p, i) => {
-    const eff = pgrSuppressionPct(p.gdd);
-    return { ...p, i, eff, x: xAt(i), y: yAt(eff) };
-  });
-
+  const pts = series.map((p, i) => ({ ...p, i, x: xAt(i), y: yAt(p.supp) }));
   const parts = [];
-  parts.push(`<rect x="${padL}" y="${padT}" width="${plotW}" height="${Math.max(0, yBase - padT)}" fill="rgba(74,222,128,0.06)" />`);
-  parts.push(`<rect x="${padL}" y="${yBase}" width="${plotW}" height="${Math.max(0, padT + plotH - yBase)}" fill="rgba(245,158,11,0.08)" />`);
 
-  [40, 20, 0, -25].forEach(val => {
+  // Rebound zone shading below 0% (soft red tint)
+  parts.push(`<rect x="${padL}" y="${yZero.toFixed(1)}" width="${plotW}" height="${(padT + plotH - yZero).toFixed(1)}" fill="rgba(239,68,68,0.08)" />`);
+
+  // Horizontal grid lines (-20% to 60%, right-hand Y-axis labels like reference)
+  [60, 50, 40, 30, 20, 10, 0, -10, -20].forEach(val => {
     const y = yAt(val);
     const isZero = val === 0;
-    parts.push(`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${isZero ? "#64748b" : "#2c3f33"}" stroke-width="${isZero ? 1.3 : 0.8}" ${isZero ? "" : 'stroke-dasharray="4,4"'} />`);
-    parts.push(`<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9fb2a5" font-size="10" font-family="ui-monospace,monospace">${val > 0 ? "+" + val : val}%</text>`);
+    parts.push(`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${isZero ? "#64748b" : "#24352b"}" stroke-width="${isZero ? 1.3 : 0.8}" />`);
+    parts.push(`<text x="${W - padR + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${val}%</text>`);
   });
 
-  // Target crossing marker along the continuous curve
-  const targetIdx = pts.findIndex(p => p.gdd >= target);
-  if (targetIdx !== -1) {
-    const tp = pts[targetIdx];
-    parts.push(`<line x1="${tp.x.toFixed(1)}" y1="${padT}" x2="${tp.x.toFixed(1)}" y2="${padT + plotH}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4" />`);
-    parts.push(`<text x="${(tp.x + 5).toFixed(1)}" y="${padT + 11}" text-anchor="start" fill="#fca5a5" font-size="9.5">${target} Target</text>`);
-  }
-
-  // Historical segment (solid green)
-  const histPts = pts.filter(p => p.kind !== "forecast");
-  if (histPts.length > 1) {
-    const d = histPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    parts.push(`<path d="${d}" fill="none" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />`);
-  }
-
-  // Forecast segment (continuous from last historical point, dashed)
-  const todayPt = pts.find(p => p.kind === "today") || histPts[histPts.length - 1];
-  const fcPts = pts.filter(p => p.kind === "forecast");
-  if (todayPt && fcPts.length > 0) {
-    const chain = [todayPt, ...fcPts];
-    const preTarget = chain.filter(p => p.gdd <= target);
-    const postTarget = chain.filter(p => p.gdd >= target);
-    if (preTarget.length > 1) {
-      const dPre = preTarget.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-      parts.push(`<path d="${dPre}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`);
+  // Helper to build smooth SVG cubic path through points
+  function smoothPath(points) {
+    if (points.length < 2) return "";
+    let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[i === 0 ? i : i - 1];
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
     }
-    if (postTarget.length > 1) {
-      const dPost = postTarget.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-      parts.push(`<path d="${dPost}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="5,4" stroke-linecap="round" stroke-linejoin="round" />`);
-    }
+    return d;
   }
 
-  // Today marker
+  // Split points into continuous overlapping segments: recorded -> forecast -> longterm
+  const todayIdx = pts.findIndex(p => p.date >= tIso);
+  const splitToday = todayIdx === -1 ? pts.length - 1 : todayIdx;
+  const fcEndIdx = pts.reduce((last, p, idx) => (p.seg === "forecast" ? idx : last), splitToday);
+
+  const recPts = pts.slice(0, splitToday + 1);
+  const fcPts = pts.slice(splitToday, fcEndIdx + 1);
+  const ltPts = pts.slice(fcEndIdx);
+
+  // 1. Recorded weather (green fill + solid green stroke)
+  if (recPts.length > 1) {
+    const recLine = smoothPath(recPts);
+    const recArea = `${recLine} L${recPts[recPts.length - 1].x.toFixed(1)},${yZero.toFixed(1)} L${recPts[0].x.toFixed(1)},${yZero.toFixed(1)} Z`;
+    parts.push(`<path d="${recArea}" fill="rgba(34,197,94,0.16)" />`);
+    parts.push(`<path d="${recLine}" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round" />`);
+  }
+
+  // 2. Forecast window (blue fill + solid blue stroke)
+  if (fcPts.length > 1) {
+    const fcLine = smoothPath(fcPts);
+    const fcArea = `${fcLine} L${fcPts[fcPts.length - 1].x.toFixed(1)},${yZero.toFixed(1)} L${fcPts[0].x.toFixed(1)},${yZero.toFixed(1)} Z`;
+    parts.push(`<path d="${fcArea}" fill="rgba(56,189,248,0.16)" />`);
+    parts.push(`<path d="${fcLine}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" />`);
+  }
+
+  // 3. Long-term average rebound tail (dashed slate stroke)
+  if (ltPts.length > 1) {
+    const ltLine = smoothPath(ltPts);
+    parts.push(`<path d="${ltLine}" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="4,4" stroke-linecap="round" />`);
+  }
+
+  // Application dot + rate badge at start
+  const appPt = pts[0];
+  parts.push(`<circle cx="${appPt.x.toFixed(1)}" cy="${appPt.y.toFixed(1)}" r="4.5" fill="#22c55e" stroke="#0f1712" stroke-width="1.8" />`);
+  parts.push(`<text x="${(appPt.x + 6).toFixed(1)}" y="${(appPt.y - 6).toFixed(1)}" fill="#86efac" font-size="9.5" font-weight="700">${appliedRate} mL</text>`);
+
+  // Vertical dashed line: Today
+  const todayPt = pts[splitToday];
   if (todayPt) {
-    parts.push(`<line x1="${todayPt.x.toFixed(1)}" y1="${padT}" x2="${todayPt.x.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
-    parts.push(`<circle cx="${todayPt.x.toFixed(1)}" cy="${todayPt.y.toFixed(1)}" r="5.5" fill="#38bdf8" stroke="#0f1712" stroke-width="2" />`);
-    const anchor = todayPt.x > W - 130 ? "end" : "start";
-    const dx = todayPt.x > W - 130 ? -8 : 8;
-    parts.push(`<text x="${(todayPt.x + dx).toFixed(1)}" y="${Math.max(padT + 12, todayPt.y - 8).toFixed(1)}" text-anchor="${anchor}" fill="#7dd3fc" font-size="10.5" font-weight="700">Now: ${Math.round(currentGdd)} GDD</text>`);
+    parts.push(`<line x1="${todayPt.x.toFixed(1)}" y1="${padT}" x2="${todayPt.x.toFixed(1)}" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />`);
+    parts.push(`<circle cx="${todayPt.x.toFixed(1)}" cy="${todayPt.y.toFixed(1)}" r="4.5" fill="#38bdf8" stroke="#0f1712" stroke-width="1.8" />`);
+    parts.push(`<text x="${todayPt.x.toFixed(1)}" y="${padT - 8}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">Today</text>`);
   }
 
-  // X-axis date labels (start, warn/now, target, end)
-  const labelIndices = [0, todayPt ? todayPt.i : Math.floor(pts.length * 0.5), targetIdx !== -1 ? targetIdx : pts.length - 2, pts.length - 1]
-    .filter((v, i, arr) => v >= 0 && arr.indexOf(v) === i)
-    .sort((a, b) => a - b);
+  // Vertical dashed line: Reapply (target GDD / 0% crossing)
+  const reapIdx = pts.findIndex((p, i) => i > 0 && p.gdd >= target);
+  if (reapIdx !== -1) {
+    const rp = pts[reapIdx];
+    parts.push(`<line x1="${rp.x.toFixed(1)}" y1="${padT}" x2="${rp.x.toFixed(1)}" y2="${padT + plotH}" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,3" />`);
+    parts.push(`<text x="${rp.x.toFixed(1)}" y="${padT - 8}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700">Reapply</text>`);
+  }
 
-  labelIndices.forEach(idx => {
-    const p = pts[idx];
-    const isTarget = idx === targetIdx;
-    const isNow = todayPt && idx === todayPt.i;
-    parts.push(`<line x1="${p.x.toFixed(1)}" y1="${padT + plotH}" x2="${p.x.toFixed(1)}" y2="${(padT + plotH + 4).toFixed(1)}" stroke="#475569" stroke-width="1" />`);
-    parts.push(`<text x="${p.x.toFixed(1)}" y="${padT + plotH + 15}" text-anchor="middle" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${Math.round(p.gdd)}</text>`);
-    parts.push(`<text x="${p.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isTarget ? "#fca5a5" : isNow ? "#7dd3fc" : "#94a3b8"}" font-size="9" font-weight="${isTarget || isNow ? "700" : "400"}" font-family="ui-monospace,monospace">${isTarget ? "Reapply " : ""}${formatDateDM(p.date)}</text>`);
-  });
+  // X-axis date ticks (evenly spaced every ~7 days)
+  const tickStep = Math.max(1, Math.round(pts.length / 5));
+  for (let i = 0; i < pts.length; i += tickStep) {
+    const p = pts[i];
+    const dt = new Date(p.date + "T00:00:00");
+    const lbl = dt.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+    parts.push(`<text x="${p.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#9fb2a5" font-size="9.5">${lbl}</text>`);
+  }
+
+  // Interactive hover/touch crosshair + tooltip
+  parts.push(`<line id="gddHoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2,2" style="display:none;" />`);
+  parts.push(`<circle id="gddHoverDot" cx="0" cy="0" r="5" fill="#4ade80" stroke="#0f1712" stroke-width="2" style="display:none;" />`);
 
   svg.innerHTML = parts.join("");
+
+  const tipEl = document.getElementById("gddCurveTooltip");
+  const hLine = svg.querySelector("#gddHoverLine");
+  const hDot = svg.querySelector("#gddHoverDot");
+
+  function inspectAtClientX(clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const svgX = ((clientX - rect.left) / rect.width) * W;
+    let nearest = pts[0];
+    let bestDist = Infinity;
+    for (const p of pts) {
+      const dist = Math.abs(p.x - svgX);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = p;
+      }
+    }
+    if (!nearest) return;
+    if (hLine) {
+      hLine.setAttribute("x1", nearest.x.toFixed(1));
+      hLine.setAttribute("x2", nearest.x.toFixed(1));
+      hLine.style.display = "block";
+    }
+    if (hDot) {
+      hDot.setAttribute("cx", nearest.x.toFixed(1));
+      hDot.setAttribute("cy", nearest.y.toFixed(1));
+      hDot.setAttribute("fill", nearest.supp < 0 ? "#f59e0b" : nearest.seg === "recorded" ? "#22c55e" : "#38bdf8");
+      hDot.style.display = "block";
+    }
+    if (tipEl) {
+      const statusLine = nearest.supp >= 0
+        ? `Suppression: <strong style="color:#86efac;">${nearest.supp.toFixed(0)}%</strong> slower growth`
+        : `Rebound: <strong style="color:#fde68a;">growing ${Math.abs(nearest.supp).toFixed(0)}% faster</strong>`;
+      tipEl.innerHTML = `
+        <div style="font-weight:700;margin-bottom:2px;">${formatDayAndDate(nearest.date)}</div>
+        <div>${statusLine}</div>
+        <div class="mono sub">${Math.round(nearest.gdd)} GDD since ${formatDayAndDate(startDate)} app</div>
+        <div class="mono sub">Day GDD ${nearest.dailyGdd.toFixed(1)} &bull; ${nearest.source}</div>
+      `;
+      tipEl.style.display = "block";
+    }
+  }
+
+  svg.onmousemove = e => inspectAtClientX(e.clientX);
+  svg.ontouchstart = e => { if (e.touches[0]) inspectAtClientX(e.touches[0].clientX); };
+  svg.ontouchmove = e => { if (e.touches[0]) inspectAtClientX(e.touches[0].clientX); };
+  svg.onmouseleave = () => {
+    if (hLine) hLine.style.display = "none";
+    if (hDot) hDot.style.display = "none";
+    if (tipEl) tipEl.style.display = "none";
+  };
 }
 
 function renderAll() {
