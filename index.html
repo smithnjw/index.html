@@ -2215,41 +2215,92 @@ function renderGddCurveSvg() {
   const svg = document.getElementById("gddCurveSvg");
   if (!svg) return;
 
-  const target = state.gdd.target || 200;
+  const target = Number(state.gdd.target) || 200;
   const warn = Math.round(target * 0.925);
+  const baseTemp = Number(state.gdd.baseTemp ?? 10);
+  const tIso = todayISO();
   const currentGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
-  const maxGdd = Math.max(target * 1.4, currentGdd * 1.15, 280);
 
-  function pgrSuppressionPct(g, scaleTarget = target) {
-    const r = g / scaleTarget;
-    if (r <= 0.18) {
-      const u = r / 0.18;
-      return 46 * Math.sin((u * Math.PI) / 2);
-    } else if (r <= 1.0) {
-      const u = (r - 0.18) / 0.82;
-      return 46 * Math.cos((u * Math.PI) / 2);
-    } else {
-      const u = Math.min(1.5, (r - 1.0) / 0.35);
-      return -32 * Math.sin(Math.min(Math.PI * 0.65, u * (Math.PI / 2)));
+  const pgrLogs = state.logs
+    .filter(l => l.productId === "astro")
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const startDate = state.gdd.lastPgrDate || (pgrLogs[0] && pgrLogs[0].date) || addDaysISO(tIso, -21);
+
+  // Build continuous GDD timeline: Previous PGR application -> Today -> 10-day Forecast
+  const series = [];
+  const histDays = allWeatherDays.filter(d => d.date >= startDate && d.date <= tIso);
+
+  if (histDays.length > 1) {
+    let acc = 0;
+    histDays.forEach((d, idx) => {
+      if (idx > 0) acc += calcDailyGdd(d.tmin, d.tmax, baseTemp);
+      series.push({ date: d.date, gdd: acc, kind: d.date === tIso ? "today" : "past" });
+    });
+    // Anchor final historical GDD to synced state if available
+    const scale = series[series.length - 1].gdd > 0 ? currentGdd / series[series.length - 1].gdd : 1;
+    if (series.length > 1 && Math.abs(scale - 1) < 0.5) {
+      series.forEach(pt => { pt.gdd = +(pt.gdd * scale).toFixed(1); });
+    }
+    series[series.length - 1].gdd = currentGdd;
+  } else {
+    const spanDays = Math.max(1, daysBetween(startDate, tIso));
+    series.push({ date: startDate, gdd: 0, kind: "past" });
+    series.push({ date: tIso, gdd: currentGdd, kind: "today" });
+    if (spanDays > 1) {
+      series.splice(1, 0, { date: addDaysISO(startDate, Math.floor(spanDays / 2)), gdd: +(currentGdd * 0.5).toFixed(1), kind: "past" });
     }
   }
 
+  let runningForecastGdd = currentGdd;
+  forecastDays.forEach(d => {
+    if (d.date <= tIso) return;
+    runningForecastGdd += calcDailyGdd(d.tmin, d.tmax, baseTemp);
+    series.push({ date: d.date, gdd: +runningForecastGdd.toFixed(1), kind: "forecast" });
+  });
+
+  // Ensure a short rebound tail past target so the full cycle is visible
+  const avgDailyGdd = forecastDays.length
+    ? Math.max(4, forecastDays.reduce((acc, d) => acc + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0) / forecastDays.length)
+    : 14;
+  const lastPt = series[series.length - 1];
+  const tailTargetGdd = Math.max(target * 1.35, lastPt.gdd + avgDailyGdd * 4);
+  let tailIdx = 1;
+  let tailGdd = lastPt.gdd;
+  while (tailGdd < tailTargetGdd && tailIdx <= 14) {
+    tailGdd += avgDailyGdd;
+    series.push({ date: addDaysISO(lastPt.date, tailIdx), gdd: +tailGdd.toFixed(1), kind: "forecast" });
+    tailIdx++;
+  }
+
+  function pgrSuppressionPct(g) {
+    const r = g / target;
+    if (r <= 0.18) {
+      return 46 * Math.sin(((r / 0.18) * Math.PI) / 2);
+    }
+    if (r <= 1.0) {
+      return 46 * Math.cos((((r - 0.18) / 0.82) * Math.PI) / 2);
+    }
+    const u = Math.min(1.5, (r - 1.0) / 0.35);
+    return -32 * Math.sin(Math.min(Math.PI * 0.65, u * (Math.PI / 2)));
+  }
+
+  const maxGdd = Math.max(target * 1.3, ...series.map(p => p.gdd));
   const W = 760, H = 290;
   const padL = 48, padR = 20, padT = 22, padB = 46;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
+  const minEff = -40, maxEff = 55;
 
-  const minEff = -40;
-  const maxEff = 55;
-  const xAt = g => padL + (Math.min(maxGdd, Math.max(0, g)) / maxGdd) * plotW;
+  const xAt = i => padL + (series.length > 1 ? (i / (series.length - 1)) * plotW : 0);
   const yAt = eff => padT + ((maxEff - Math.min(maxEff, Math.max(minEff, eff))) / (maxEff - minEff)) * plotH;
-
   const yBase = yAt(0);
-  const xWarn = xAt(warn);
-  const xTarget = xAt(target);
+
+  const pts = series.map((p, i) => {
+    const eff = pgrSuppressionPct(p.gdd);
+    return { ...p, i, eff, x: xAt(i), y: yAt(eff) };
+  });
 
   const parts = [];
-
   parts.push(`<rect x="${padL}" y="${padT}" width="${plotW}" height="${Math.max(0, yBase - padT)}" fill="rgba(74,222,128,0.06)" />`);
   parts.push(`<rect x="${padL}" y="${yBase}" width="${plotW}" height="${Math.max(0, padT + plotH - yBase)}" fill="rgba(245,158,11,0.08)" />`);
 
@@ -2257,104 +2308,63 @@ function renderGddCurveSvg() {
     const y = yAt(val);
     const isZero = val === 0;
     parts.push(`<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${isZero ? "#64748b" : "#2c3f33"}" stroke-width="${isZero ? 1.3 : 0.8}" ${isZero ? "" : 'stroke-dasharray="4,4"'} />`);
-    const lbl = val > 0 ? `+${val}%` : `${val}%`;
-    parts.push(`<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9fb2a5" font-size="10" font-family="ui-monospace,monospace">${lbl}</text>`);
+    parts.push(`<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#9fb2a5" font-size="10" font-family="ui-monospace,monospace">${val > 0 ? "+" + val : val}%</text>`);
   });
 
-  parts.push(`<line x1="${xWarn.toFixed(1)}" y1="${padT}" x2="${xWarn.toFixed(1)}" y2="${padT + plotH}" stroke="#f59e0b" stroke-width="1.1" stroke-dasharray="4,4" />`);
-  parts.push(`<text x="${(xWarn - 4).toFixed(1)}" y="${padT + 11}" text-anchor="end" fill="#fde68a" font-size="9.5">${warn} Plan</text>`);
-
-  parts.push(`<line x1="${xTarget.toFixed(1)}" y1="${padT}" x2="${xTarget.toFixed(1)}" y2="${padT + plotH}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4" />`);
-  parts.push(`<text x="${(xTarget + 5).toFixed(1)}" y="${padT + 11}" text-anchor="start" fill="#fca5a5" font-size="9.5">${target} Target</text>`);
-
-  // Previous PGR application curve (from log history if available, else reference baseline)
-  const pgrLogs = state.logs
-    .filter(l => l.productId === "astro")
-    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const prevPgrLog = pgrLogs[1] || pgrLogs[0] || null;
-  let prevSpanGdd = target * 1.08;
-  let prevLabel = "Prev Cycle";
-  if (prevPgrLog && prevPgrLog.date && allWeatherDays.length) {
-    const nextAfterPrev = pgrLogs[0] && pgrLogs[0].id !== prevPgrLog.id ? pgrLogs[0].date : todayISO();
-    const baseTemp = state.gdd.baseTemp || 10;
-    const spanDays = allWeatherDays.filter(d => d.date > prevPgrLog.date && d.date <= nextAfterPrev);
-    const sum = spanDays.reduce((acc, d) => acc + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0);
-    if (sum > 20) prevSpanGdd = Math.min(maxGdd * 0.95, sum);
-    prevLabel = `Prev (${formatDateDM(prevPgrLog.date)})`;
-  }
-  const prevPts = [];
-  for (let i = 0; i <= 70; i++) {
-    const g = (i / 70) * Math.min(maxGdd, prevSpanGdd * 1.25);
-    const eff = pgrSuppressionPct(g, prevSpanGdd) * 0.88;
-    prevPts.push(`${i === 0 ? "M" : "L"}${xAt(g).toFixed(1)},${yAt(eff).toFixed(1)}`);
-  }
-  if (prevPts.length > 1) {
-    parts.push(`<path d="${prevPts.join(" ")}" fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`);
-    const pAnchor = prevPts[Math.floor(prevPts.length * 0.35)].slice(1).split(",");
-    parts.push(`<text x="${Number(pAnchor[0]).toFixed(1)}" y="${Math.max(padT + 22, Number(pAnchor[1]) - 6).toFixed(1)}" text-anchor="middle" fill="#e9d5ff" font-size="9">${escapeAttr(prevLabel)}</text>`);
+  // Target crossing marker along the continuous curve
+  const targetIdx = pts.findIndex(p => p.gdd >= target);
+  if (targetIdx !== -1) {
+    const tp = pts[targetIdx];
+    parts.push(`<line x1="${tp.x.toFixed(1)}" y1="${padT}" x2="${tp.x.toFixed(1)}" y2="${padT + plotH}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4" />`);
+    parts.push(`<text x="${(tp.x + 5).toFixed(1)}" y="${padT + 11}" text-anchor="start" fill="#fca5a5" font-size="9.5">${target} Target</text>`);
   }
 
-  // Active PGR cycle curve
-  const steps = 90;
-  const supPts = [];
-  const rebPts = [];
-  for (let i = 0; i <= steps; i++) {
-    const g = (i / steps) * maxGdd;
-    const eff = pgrSuppressionPct(g, target);
-    const pt = { g, eff, x: xAt(g), y: yAt(eff) };
-    if (g <= target) supPts.push(pt);
-    if (g >= target) rebPts.push(pt);
+  // Historical segment (solid green)
+  const histPts = pts.filter(p => p.kind !== "forecast");
+  if (histPts.length > 1) {
+    const d = histPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    parts.push(`<path d="${d}" fill="none" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />`);
   }
 
-  if (supPts.length > 1) {
-    const areaD = `M${supPts[0].x.toFixed(1)},${yBase.toFixed(1)} ` +
-      supPts.map(p => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") +
-      ` L${supPts[supPts.length - 1].x.toFixed(1)},${yBase.toFixed(1)} Z`;
-    parts.push(`<path d="${areaD}" fill="rgba(74,222,128,0.14)" />`);
-
-    const lineD = supPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    parts.push(`<path d="${lineD}" fill="none" stroke="#4ade80" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />`);
-  }
-
-  if (rebPts.length > 1) {
-    const rAreaD = `M${rebPts[0].x.toFixed(1)},${yBase.toFixed(1)} ` +
-      rebPts.map(p => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ") +
-      ` L${rebPts[rebPts.length - 1].x.toFixed(1)},${yBase.toFixed(1)} Z`;
-    parts.push(`<path d="${rAreaD}" fill="rgba(245,158,11,0.16)" />`);
-
-    const rLineD = rebPts.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    parts.push(`<path d="${rLineD}" fill="none" stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`);
-  }
-
-  parts.push(`<text x="${xAt(target * 0.22).toFixed(1)}" y="${(yAt(46) - 6).toFixed(1)}" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="600">Peak Suppression</text>`);
-  parts.push(`<text x="${xAt(target * 1.18).toFixed(1)}" y="${(yAt(-28) + 12).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="600">Rebound Surge</text>`);
-
-  const curEff = pgrSuppressionPct(currentGdd, target);
-  const cx = xAt(currentGdd);
-  const cy = yAt(curEff);
-  parts.push(`<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
-  parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="#38bdf8" stroke="#0f1712" stroke-width="2" />`);
-  const badgeAnchor = cx > W - 120 ? "end" : "start";
-  const badgeDx = cx > W - 120 ? -8 : 8;
-  parts.push(`<text x="${(cx + badgeDx).toFixed(1)}" y="${Math.max(padT + 12, cy - 8).toFixed(1)}" text-anchor="${badgeAnchor}" fill="#7dd3fc" font-size="10.5" font-weight="700">Now: ${Math.round(currentGdd)} GDD</text>`);
-
-  const avgDailyGdd = forecastDays.length
-    ? Math.max(2, forecastDays.reduce((acc, d) => acc + Math.max(0, (d.tmax + d.tmin) / 2 - 10), 0) / forecastDays.length)
-    : 14;
-  const tIso = todayISO();
-
-  for (let gTick = 0; gTick <= maxGdd; gTick += 25) {
-    const gx = xAt(gTick);
-    parts.push(`<line x1="${gx.toFixed(1)}" y1="${padT + plotH}" x2="${gx.toFixed(1)}" y2="${(padT + plotH + 4).toFixed(1)}" stroke="#475569" stroke-width="1" />`);
-    parts.push(`<text x="${gx.toFixed(1)}" y="${padT + plotH + 15}" text-anchor="middle" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${gTick}</text>`);
-
-    if (Math.abs(gTick - target) <= 35 || Math.abs(gTick - currentGdd) <= 25) {
-      const dayDelta = Math.round((gTick - currentGdd) / avgDailyGdd);
-      const estDate = addDaysISO(tIso, dayDelta);
-      const isTargetTick = gTick === target;
-      parts.push(`<text x="${gx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isTargetTick ? "#fca5a5" : "#94a3b8"}" font-size="9" font-weight="${isTargetTick ? "700" : "400"}" font-family="ui-monospace,monospace">${isTargetTick ? "ETA " : ""}${formatDateDM(estDate)}</text>`);
+  // Forecast segment (continuous from last historical point, dashed)
+  const todayPt = pts.find(p => p.kind === "today") || histPts[histPts.length - 1];
+  const fcPts = pts.filter(p => p.kind === "forecast");
+  if (todayPt && fcPts.length > 0) {
+    const chain = [todayPt, ...fcPts];
+    const preTarget = chain.filter(p => p.gdd <= target);
+    const postTarget = chain.filter(p => p.gdd >= target);
+    if (preTarget.length > 1) {
+      const dPre = preTarget.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      parts.push(`<path d="${dPre}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6,4" stroke-linecap="round" stroke-linejoin="round" />`);
+    }
+    if (postTarget.length > 1) {
+      const dPost = postTarget.map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      parts.push(`<path d="${dPost}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="5,4" stroke-linecap="round" stroke-linejoin="round" />`);
     }
   }
+
+  // Today marker
+  if (todayPt) {
+    parts.push(`<line x1="${todayPt.x.toFixed(1)}" y1="${padT}" x2="${todayPt.x.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
+    parts.push(`<circle cx="${todayPt.x.toFixed(1)}" cy="${todayPt.y.toFixed(1)}" r="5.5" fill="#38bdf8" stroke="#0f1712" stroke-width="2" />`);
+    const anchor = todayPt.x > W - 130 ? "end" : "start";
+    const dx = todayPt.x > W - 130 ? -8 : 8;
+    parts.push(`<text x="${(todayPt.x + dx).toFixed(1)}" y="${Math.max(padT + 12, todayPt.y - 8).toFixed(1)}" text-anchor="${anchor}" fill="#7dd3fc" font-size="10.5" font-weight="700">Now: ${Math.round(currentGdd)} GDD</text>`);
+  }
+
+  // X-axis date labels (start, warn/now, target, end)
+  const labelIndices = [0, todayPt ? todayPt.i : Math.floor(pts.length * 0.5), targetIdx !== -1 ? targetIdx : pts.length - 2, pts.length - 1]
+    .filter((v, i, arr) => v >= 0 && arr.indexOf(v) === i)
+    .sort((a, b) => a - b);
+
+  labelIndices.forEach(idx => {
+    const p = pts[idx];
+    const isTarget = idx === targetIdx;
+    const isNow = todayPt && idx === todayPt.i;
+    parts.push(`<line x1="${p.x.toFixed(1)}" y1="${padT + plotH}" x2="${p.x.toFixed(1)}" y2="${(padT + plotH + 4).toFixed(1)}" stroke="#475569" stroke-width="1" />`);
+    parts.push(`<text x="${p.x.toFixed(1)}" y="${padT + plotH + 15}" text-anchor="middle" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${Math.round(p.gdd)}</text>`);
+    parts.push(`<text x="${p.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="${isTarget ? "#fca5a5" : isNow ? "#7dd3fc" : "#94a3b8"}" font-size="9" font-weight="${isTarget || isNow ? "700" : "400"}" font-family="ui-monospace,monospace">${isTarget ? "Reapply " : ""}${formatDateDM(p.date)}</text>`);
+  });
 
   svg.innerHTML = parts.join("");
 }
