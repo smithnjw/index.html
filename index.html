@@ -1035,6 +1035,24 @@ function clearScheduledMow(zone) {
   renderAll();
 }
 
+function completeScheduledMow(zone) {
+  if (!state.mowing[zone]) return;
+  const t = todayISO();
+  const notes = state.mowing[zone].notes || "";
+  state.mowing[zone].lastDate = t;
+  state.mowing[zone].scheduledDate = "";
+  state.logs.unshift({
+    id: "m_" + Date.now() + "_" + zone,
+    ts: Date.now(),
+    date: t,
+    kind: "mow",
+    zone,
+    summary: `${ZONES[zone].name} mowed${notes ? " (" + notes + ")" : ""}`
+  });
+  saveState();
+  renderAll();
+}
+
 function openMowModal(zone) {
   activeMowZone = zone;
   const m = state.mowing[zone];
@@ -1363,6 +1381,8 @@ function renderGddAndDue() {
             </div>
             <div class="rem-actions">
               <button class="btn small" title="Change Mow Date" onclick="openMowModal('${z}')">Edit</button>
+              <button class="btn small" title="Send to Reminders" aria-label="Send to Reminders" onclick="sendMowToIcs('${z}')">&#128276;</button>
+              <button class="btn small primary" title="Mark Mowed & Log" onclick="completeScheduledMow('${z}')">Done</button>
               <button class="btn small" title="Clear Scheduled Mow" onclick="clearScheduledMow('${z}')">&times;</button>
             </div>
           </div>
