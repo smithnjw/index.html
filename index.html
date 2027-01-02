@@ -253,7 +253,43 @@
     border-radius: 12px;
     padding: 18px;
     width: 100%;
-    max-width: 440px;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .seg-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 8px 0 10px;
+  }
+  .seg-btn {
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  .seg-btn.active {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+    border-color: var(--accent);
+  }
+  .mix-edit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    font-size: 0.82rem;
   }
   .batch-item, .rem-item {
     display: flex;
@@ -458,14 +494,15 @@
       <div class="card curve-card">
         <div class="row" style="justify-content:space-between;margin-bottom:6px;">
           <h2 style="margin:0;">PGR Suppression &amp; Rebound Curve</h2>
-          <span class="sub" id="gddCurveLegend">Peak Suppression &rarr; Wear-off (<span id="gddCurveTargetSpan">200</span> GDD) &rarr; Rebound</span>
+          <span class="sub" id="gddCurveLegend">Active vs Previous Cycle (<span id="gddCurveTargetSpan">200</span> GDD)</span>
         </div>
         <div class="curve-wrap">
           <svg id="gddCurveSvg" viewBox="0 0 760 290" preserveAspectRatio="none" class="gdd-curve-svg"></svg>
         </div>
         <div class="row" style="margin-top:8px;gap:14px;font-size:0.75rem;color:var(--muted);">
-          <span><strong style="color:#4ade80;">&mdash;</strong> Active PGR Suppression</span>
-          <span><strong style="color:#f59e0b;">--</strong> Wear-off &amp; Rebound Surge</span>
+          <span><strong style="color:#4ade80;">&mdash;</strong> Active PGR Cycle</span>
+          <span><strong style="color:#c084fc;">--</strong> Previous PGR Cycle</span>
+          <span><strong style="color:#f59e0b;">--</strong> Rebound Surge</span>
           <span><strong style="color:#38bdf8;">&bull;</strong> Today / Current GDD</span>
           <span><strong style="color:#ef4444;">&brvbar;</strong> <span id="gddLegendTargetSpan">200</span> GDD Target</span>
         </div>
@@ -476,7 +513,10 @@
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:6px;">
           <h2 style="margin:0;">Due &amp; Upcoming Tasks</h2>
-          <button class="btn small" onclick="openReminderModal()">+ Reminder</button>
+          <div class="row">
+            <button class="btn small" id="undoBtnDue" style="display:none;" onclick="undoLastAction()">Undo</button>
+            <button class="btn small" onclick="openReminderModal()">+ Reminder</button>
+          </div>
         </div>
         <div id="dueList"></div>
       </div>
@@ -543,7 +583,7 @@
         <input type="number" id="calcRate" step="any" oninput="updateCalc()" />
 
         <label for="calcDate">Application Date</label>
-        <input type="date" id="calcDate" onchange="updateCalc()" />
+        <input type="date" id="calcDate" onchange="syncDateFromCalc()" />
 
         <div class="alert" id="calcSummary"></div>
         <div id="calcGuardrails"></div>
@@ -556,7 +596,9 @@
 
       <div class="card">
         <h2>Active Tank Batch</h2>
-        <div id="batchList" class="muted">No products added yet.</div>
+        <label for="batchDate">Batch Application Date</label>
+        <input type="date" id="batchDate" onchange="syncDateFromBatch()" />
+        <div id="batchList" class="muted" style="margin-top:8px;">No products added yet.</div>
         <label for="batchNotes">Batch / Application Notes</label>
         <input type="text" id="batchNotes" placeholder="e.g. Early calm morning, spot-checked clover" />
         <div class="row" style="margin-top:10px;">
@@ -571,6 +613,7 @@
       <div class="row" style="justify-content:space-between;margin-bottom:8px;">
         <h2 style="margin:0;">Application &amp; Mowing Log (Newest First)</h2>
         <div class="row">
+          <button class="btn small" id="undoBtnLog" style="display:none;" onclick="undoLastAction()">Undo</button>
           <button class="btn small" onclick="exportScriptableJson()">Widget Sync JSON</button>
           <button class="btn small" onclick="exportJson()">Backup JSON</button>
           <button class="btn small" onclick="document.getElementById('importFile').click()">Restore JSON</button>
@@ -671,24 +714,35 @@
 <!-- MANUAL PGR MODAL -->
 <div class="modal-backdrop" id="pgrModal">
   <div class="modal">
-    <h3>Log Manual PGR Application</h3>
-    <div class="sub" style="margin-bottom:8px;">Logs Astro 120 ME, deducts shed stock, and resets/recalculates GDD from the selected date.</div>
+    <h3>Log PGR Application</h3>
+    <div class="seg-row">
+      <button type="button" class="seg-btn active" id="pgrModePlannedBtn" onclick="setPgrModalMode('planned')">Planned PGR + Mix</button>
+      <button type="button" class="seg-btn" id="pgrModeSoloBtn" onclick="setPgrModalMode('solo')">PGR Only</button>
+    </div>
+
     <label for="pgrZone">Target Area</label>
     <select id="pgrZone" onchange="updatePgrModalPreview()">
       <option value="total">Both Lawns (162m&sup2;)</option>
       <option value="front">Front Lawn (130m&sup2;)</option>
       <option value="back">Back Lawn (32m&sup2;)</option>
     </select>
+
     <label for="pgrRate">Astro 120 ME Rate (mL / 100m&sup2;)</label>
     <input type="number" id="pgrRate" value="20" step="any" oninput="updatePgrModalPreview()" />
+
+    <div id="pgrMixItemsSection">
+      <label>Additional Products in Planned Application (editable rate/100m&sup2;)</label>
+      <div id="pgrMixItemsList"></div>
+    </div>
+
     <label for="pgrDate">Application Date</label>
     <input type="date" id="pgrDate" />
     <label for="pgrNotes">Notes (optional)</label>
-    <input type="text" id="pgrNotes" placeholder="e.g. Tank-mixed with Green Light 200 + Root 50" />
+    <input type="text" id="pgrNotes" placeholder="e.g. Adjusted Astro to 15, kept Green Light + Root" />
     <div class="alert ok" id="pgrModalPreview">Total Astro 120 ME: 32.4 mL &bull; GDD resets to 0</div>
     <div class="row" style="margin-top:14px;justify-content:flex-end;">
       <button class="btn" onclick="closePgrModal()">Cancel</button>
-      <button class="btn primary" onclick="saveManualPgr()">Log PGR &amp; Reset GDD</button>
+      <button class="btn primary" onclick="saveManualPgr()">Log &amp; Reset GDD</button>
     </div>
   </div>
 </div>
@@ -762,6 +816,7 @@
 
 <script>
 const STORAGE_KEY = "aveley_buffalo_hub_v2";
+const UNDO_KEY = "aveley_buffalo_hub_undo_v1";
 const ZONES = {
   front: { name: "Front Lawn", area: 130 },
   back:  { name: "Back Lawn",  area: 32 },
@@ -912,12 +967,70 @@ function daysBetween(isoA, isoB) {
 }
 
 let state = loadState();
+let undoSnapshot = loadUndoSnapshot();
 let batch = [];
 let forecastDays = [];
 let allWeatherDays = [];
 let activeMowZone = "front";
 let editingReminderId = null;
 let currentPgrEtaDate = todayISO();
+let pgrModalMode = "planned";
+let pgrModalExtraItems = [];
+
+function loadUndoSnapshot() {
+  try {
+    const raw = sessionStorage.getItem(UNDO_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function pushUndoSnapshot(label) {
+  undoSnapshot = {
+    label: label || "last action",
+    state: JSON.parse(JSON.stringify(state))
+  };
+  try {
+    sessionStorage.setItem(UNDO_KEY, JSON.stringify(undoSnapshot));
+  } catch (_) {}
+  renderUndoButtons();
+}
+
+function undoLastAction() {
+  if (!undoSnapshot || !undoSnapshot.state) return;
+  state = JSON.parse(JSON.stringify(undoSnapshot.state));
+  undoSnapshot = null;
+  try {
+    sessionStorage.removeItem(UNDO_KEY);
+  } catch (_) {}
+  saveState();
+  populateProductSelect();
+  renderAll();
+}
+
+function renderUndoButtons() {
+  const title = undoSnapshot ? `Undo: ${undoSnapshot.label}` : "Undo";
+  ["undoBtnDue", "undoBtnLog"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = undoSnapshot ? "inline-block" : "none";
+    el.textContent = undoSnapshot ? `Undo (${undoSnapshot.label})` : "Undo";
+    el.title = title;
+  });
+}
+
+function syncDateFromCalc() {
+  const val = document.getElementById("calcDate").value;
+  if (val) document.getElementById("batchDate").value = val;
+  updateCalc();
+}
+
+function syncDateFromBatch() {
+  const val = document.getElementById("batchDate").value;
+  if (val) document.getElementById("calcDate").value = val;
+  updateCalc();
+}
 
 function recalcGddFromLastPgr() {
   const t = todayISO();
@@ -1030,6 +1143,7 @@ function renderMowingCards() {
 
 function clearScheduledMow(zone) {
   if (!state.mowing[zone]) return;
+  pushUndoSnapshot(`clear ${ZONES[zone].name} mow`);
   state.mowing[zone].scheduledDate = "";
   saveState();
   renderAll();
@@ -1037,6 +1151,7 @@ function clearScheduledMow(zone) {
 
 function completeScheduledMow(zone) {
   if (!state.mowing[zone]) return;
+  pushUndoSnapshot(`complete ${ZONES[zone].name} mow`);
   const t = todayISO();
   const notes = state.mowing[zone].notes || "";
   state.mowing[zone].lastDate = t;
@@ -1072,6 +1187,7 @@ function clearMowScheduleInModal() {
 }
 
 function saveMowModal() {
+  pushUndoSnapshot(`edit ${ZONES[activeMowZone].name} mow`);
   const lastVal = document.getElementById("mowLastDate").value || "";
   const schedVal = document.getElementById("mowSchedDate").value || "";
   const notes = document.getElementById("mowNotes").value.trim();
@@ -1098,35 +1214,116 @@ function saveMowModal() {
   renderAll();
 }
 
-// MANUAL PGR MODAL
+// MANUAL PGR MODAL (Planned + Mix vs PGR Only)
+function getPlannedPgrReminder() {
+  return state.reminders.find(r => r.id === "rem_pgr_foliar")
+    || state.reminders.find(r => Array.isArray(r.items) && r.items.some(it => it.productId === "astro"));
+}
+
 function openPgrModal() {
+  const planned = getPlannedPgrReminder();
+  const astroItem = planned?.items?.find(it => it.productId === "astro");
+  pgrModalExtraItems = (planned?.items || [])
+    .filter(it => it.productId !== "astro")
+    .map(it => ({ productId: it.productId, rate: it.rate }));
+
   document.getElementById("pgrZone").value = "total";
-  document.getElementById("pgrRate").value = "20";
+  document.getElementById("pgrRate").value = astroItem ? String(astroItem.rate) : "20";
   document.getElementById("pgrDate").value = todayISO();
   document.getElementById("pgrNotes").value = "";
-  updatePgrModalPreview();
+  setPgrModalMode(pgrModalExtraItems.length ? "planned" : "solo");
   document.getElementById("pgrModal").classList.add("open");
 }
+
+function setPgrModalMode(mode) {
+  pgrModalMode = mode === "solo" ? "solo" : "planned";
+  document.getElementById("pgrModePlannedBtn").classList.toggle("active", pgrModalMode === "planned");
+  document.getElementById("pgrModeSoloBtn").classList.toggle("active", pgrModalMode === "solo");
+  document.getElementById("pgrMixItemsSection").style.display = pgrModalMode === "planned" ? "block" : "none";
+  renderPgrMixItems();
+  updatePgrModalPreview();
+}
+
+function renderPgrMixItems() {
+  const el = document.getElementById("pgrMixItemsList");
+  if (!pgrModalExtraItems.length) {
+    el.innerHTML = `<div class="muted" style="font-size:0.8rem;">No extra tank-mix products in the planned PGR reminder.</div>`;
+    return;
+  }
+  el.innerHTML = pgrModalExtraItems.map((it, idx) => {
+    const p = state.products.find(x => x.id === it.productId);
+    if (!p) return "";
+    return `
+      <div class="mix-edit-row">
+        <div style="min-width:0;flex:1 1 auto;">
+          <strong>${escapeAttr(p.name)}</strong>
+          <div class="sub mono" id="pgrExtraAmt_${idx}"></div>
+        </div>
+        <input type="number" step="any" min="0" value="${it.rate}" aria-label="${escapeAttr(p.name)} rate"
+          oninput="updatePgrExtraRate(${idx}, this.value)"
+          style="width:88px;padding:5px 8px;font-size:0.84rem;" />
+        <span class="sub mono">${p.unit}/100m&sup2;</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function updatePgrExtraRate(idx, rawVal) {
+  if (!pgrModalExtraItems[idx]) return;
+  pgrModalExtraItems[idx].rate = Math.max(0, parseFloat(rawVal) || 0);
+  updatePgrModalPreview();
+}
+
 function closePgrModal() {
   document.getElementById("pgrModal").classList.remove("open");
 }
+
 function updatePgrModalPreview() {
   const zoneKey = document.getElementById("pgrZone").value;
+  const area = ZONES[zoneKey].area;
   const rate = parseFloat(document.getElementById("pgrRate").value) || 0;
-  const amt = ((rate * ZONES[zoneKey].area) / 100).toFixed(1);
+  const amt = ((rate * area) / 100).toFixed(1);
+
+  const extraParts = [];
+  if (pgrModalMode === "planned") {
+    pgrModalExtraItems.forEach((it, idx) => {
+      const p = state.products.find(x => x.id === it.productId);
+      if (!p) return;
+      const eAmt = ((it.rate * area) / 100).toFixed(1);
+      extraParts.push(`${p.name} ${eAmt} ${p.unit}`);
+      const amtEl = document.getElementById(`pgrExtraAmt_${idx}`);
+      if (amtEl) amtEl.textContent = `${eAmt} ${p.unit} (${ZONES[zoneKey].name})`;
+    });
+  }
+  const extraTxt = extraParts.length ? ` + ${extraParts.join(" + ")}` : "";
   document.getElementById("pgrModalPreview").innerHTML =
-    `Total Astro 120 ME: <strong>${amt} mL</strong> (${ZONES[zoneKey].name}) &bull; GDD resets to <strong>0</strong>`;
+    `Astro 120 ME: <strong>${amt} mL</strong>${escapeAttr(extraTxt)} (${ZONES[zoneKey].name}) &bull; GDD resets to <strong>0</strong>`;
 }
+
 function saveManualPgr() {
+  pushUndoSnapshot("log PGR");
   const zoneKey = document.getElementById("pgrZone").value;
+  const area = ZONES[zoneKey].area;
   const rate = parseFloat(document.getElementById("pgrRate").value) || 20;
   const dateVal = document.getElementById("pgrDate").value || todayISO();
   const notes = document.getElementById("pgrNotes").value.trim();
-  const amount = (rate * ZONES[zoneKey].area) / 100;
+  const amount = (rate * area) / 100;
 
-  applyProductLog("astro", zoneKey, amount, dateVal, notes || `${rate} mL/100m²`);
+  const extraNotes = [];
+  if (pgrModalMode === "planned") {
+    pgrModalExtraItems.forEach(it => {
+      const p = state.products.find(x => x.id === it.productId);
+      if (!p || !it.rate) return;
+      const eAmt = (it.rate * area) / 100;
+      applyProductLog(p.id, zoneKey, eAmt, dateVal, notes || `${it.rate} mL/100m²`);
+      extraNotes.push(`${p.name} ${it.rate}`);
+    });
+  }
 
-  const pgrRem = state.reminders.find(r => r.id === "rem_pgr_foliar");
+  const combinedNote = [notes, extraNotes.length ? `mix: ${extraNotes.join(" + ")}` : ""].filter(Boolean).join(" • ");
+  applyProductLog("astro", zoneKey, amount, dateVal, combinedNote || `${rate} mL/100m²`);
+
+  const pgrRem = getPlannedPgrReminder();
   if (pgrRem && pgrRem.repeatDays > 0) {
     pgrRem.dueDate = addDaysISO(dateVal, pgrRem.repeatDays);
   }
@@ -1167,6 +1364,7 @@ function closeReminderModal() {
 function saveNewReminder() {
   const title = document.getElementById("remTitle").value.trim();
   if (!title) return;
+  pushUndoSnapshot(editingReminderId ? "edit reminder" : "add reminder");
   const dueDate = document.getElementById("remDueDate").value || todayISO();
   const repeatDays = parseInt(document.getElementById("remRepeatDays").value, 10) || 0;
   const note = document.getElementById("remNote").value.trim();
@@ -1219,6 +1417,7 @@ function mirrorFutureMixToUpcoming(title, dateVal, notes, items = []) {
 function completeReminder(remId) {
   const idx = state.reminders.findIndex(r => r.id === remId);
   if (idx === -1) return;
+  pushUndoSnapshot("complete task");
   const rem = state.reminders[idx];
   const t = todayISO();
   const alreadyDeducted = /^Logged future mix/i.test(rem.note || "");
@@ -1252,6 +1451,7 @@ function completeReminder(remId) {
 }
 
 function deleteReminder(remId) {
+  pushUndoSnapshot("delete task");
   state.reminders = state.reminders.filter(r => r.id !== remId);
   saveState();
   renderAll();
@@ -1295,6 +1495,10 @@ function loadReminderIntoBatch(remId) {
       batch.push({ productId: p.id, name: p.name, unit: p.unit, zoneKey: "total", rate: it.rate, amount, noTankMix: !!p.noTankMix });
     }
   });
+  if (rem.dueDate) {
+    document.getElementById("batchDate").value = rem.dueDate;
+    document.getElementById("calcDate").value = rem.dueDate;
+  }
   document.getElementById("batchNotes").value = rem.title;
   renderBatch();
   document.querySelector('button.tab-btn[data-tab="mix"]').click();
@@ -1793,6 +1997,7 @@ function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
 }
 
 function logSingleCalc() {
+  pushUndoSnapshot("log application");
   const p = getSelectedProduct();
   const zoneKey = document.getElementById("calcZone").value;
   const rate = parseFloat(document.getElementById("calcRate").value) || 0;
@@ -1812,7 +2017,8 @@ function logSingleCalc() {
 
 function logBatch() {
   if (!batch.length) return;
-  const dateVal = document.getElementById("calcDate").value || todayISO();
+  pushUndoSnapshot("log tank batch");
+  const dateVal = document.getElementById("batchDate").value || document.getElementById("calcDate").value || todayISO();
   const notes = document.getElementById("batchNotes").value.trim();
   const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
   const taskTitle = notes ? `${notes}: ${mixSummary}` : `Lawn Mix: ${mixSummary}`;
@@ -1826,6 +2032,7 @@ function logBatch() {
 }
 
 function deleteLog(id) {
+  pushUndoSnapshot("delete log entry");
   state.logs = state.logs.filter(l => l.id !== id);
   saveState();
   renderLogs();
@@ -1886,6 +2093,7 @@ function setStockExact(id) {
     alert("Enter a valid non-negative quantity.");
     return;
   }
+  pushUndoSnapshot(`set ${p.name} stock`);
   p.stock = +val.toFixed(1);
   saveState();
   renderStockTable();
@@ -1894,6 +2102,7 @@ function setStockExact(id) {
 function addCustomProduct() {
   const name = document.getElementById("newProdName").value.trim();
   if (!name) return;
+  pushUndoSnapshot("add product");
   const unit = document.getElementById("newProdUnit").value;
   const rate = parseFloat(document.getElementById("newProdRate").value) || 100;
   const stock = parseFloat(document.getElementById("newProdStock").value) || 0;
@@ -1934,6 +2143,7 @@ function exportScriptableJson() {
 function importJson(ev) {
   const file = ev.target.files[0];
   if (!file) return;
+  pushUndoSnapshot("restore backup");
   const reader = new FileReader();
   reader.onload = () => {
     try {
@@ -1989,7 +2199,7 @@ function sendBatchToReminders() {
   const customNote = document.getElementById("batchNotes").value.trim();
   const mixSummary = batch.map(b => `${b.name} ${b.amount.toFixed(1)}${b.unit}`).join(" + ");
   const title = customNote ? `${customNote}: ${mixSummary}` : `Lawn Mix: ${mixSummary}`;
-  const dateVal = document.getElementById("calcDate").value || "";
+  const dateVal = document.getElementById("batchDate").value || document.getElementById("calcDate").value || "";
   sendTextToLawnMixShortcut(title, dateVal);
 }
 
@@ -2010,8 +2220,8 @@ function renderGddCurveSvg() {
   const currentGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
   const maxGdd = Math.max(target * 1.4, currentGdd * 1.15, 280);
 
-  function pgrSuppressionPct(g) {
-    const r = g / target;
+  function pgrSuppressionPct(g, scaleTarget = target) {
+    const r = g / scaleTarget;
     if (r <= 0.18) {
       const u = r / 0.18;
       return 46 * Math.sin((u * Math.PI) / 2);
@@ -2057,12 +2267,40 @@ function renderGddCurveSvg() {
   parts.push(`<line x1="${xTarget.toFixed(1)}" y1="${padT}" x2="${xTarget.toFixed(1)}" y2="${padT + plotH}" stroke="#ef4444" stroke-width="1.3" stroke-dasharray="5,4" />`);
   parts.push(`<text x="${(xTarget + 5).toFixed(1)}" y="${padT + 11}" text-anchor="start" fill="#fca5a5" font-size="9.5">${target} Target</text>`);
 
+  // Previous PGR application curve (from log history if available, else reference baseline)
+  const pgrLogs = state.logs
+    .filter(l => l.productId === "astro")
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const prevPgrLog = pgrLogs[1] || pgrLogs[0] || null;
+  let prevSpanGdd = target * 1.08;
+  let prevLabel = "Prev Cycle";
+  if (prevPgrLog && prevPgrLog.date && allWeatherDays.length) {
+    const nextAfterPrev = pgrLogs[0] && pgrLogs[0].id !== prevPgrLog.id ? pgrLogs[0].date : todayISO();
+    const baseTemp = state.gdd.baseTemp || 10;
+    const spanDays = allWeatherDays.filter(d => d.date > prevPgrLog.date && d.date <= nextAfterPrev);
+    const sum = spanDays.reduce((acc, d) => acc + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0);
+    if (sum > 20) prevSpanGdd = Math.min(maxGdd * 0.95, sum);
+    prevLabel = `Prev (${formatDateDM(prevPgrLog.date)})`;
+  }
+  const prevPts = [];
+  for (let i = 0; i <= 70; i++) {
+    const g = (i / 70) * Math.min(maxGdd, prevSpanGdd * 1.25);
+    const eff = pgrSuppressionPct(g, prevSpanGdd) * 0.88;
+    prevPts.push(`${i === 0 ? "M" : "L"}${xAt(g).toFixed(1)},${yAt(eff).toFixed(1)}`);
+  }
+  if (prevPts.length > 1) {
+    parts.push(`<path d="${prevPts.join(" ")}" fill="none" stroke="#c084fc" stroke-width="2" stroke-dasharray="5,4" opacity="0.85" />`);
+    const pAnchor = prevPts[Math.floor(prevPts.length * 0.35)].slice(1).split(",");
+    parts.push(`<text x="${Number(pAnchor[0]).toFixed(1)}" y="${Math.max(padT + 22, Number(pAnchor[1]) - 6).toFixed(1)}" text-anchor="middle" fill="#e9d5ff" font-size="9">${escapeAttr(prevLabel)}</text>`);
+  }
+
+  // Active PGR cycle curve
   const steps = 90;
   const supPts = [];
   const rebPts = [];
   for (let i = 0; i <= steps; i++) {
     const g = (i / steps) * maxGdd;
-    const eff = pgrSuppressionPct(g);
+    const eff = pgrSuppressionPct(g, target);
     const pt = { g, eff, x: xAt(g), y: yAt(eff) };
     if (g <= target) supPts.push(pt);
     if (g >= target) rebPts.push(pt);
@@ -2091,7 +2329,7 @@ function renderGddCurveSvg() {
   parts.push(`<text x="${xAt(target * 0.22).toFixed(1)}" y="${(yAt(46) - 6).toFixed(1)}" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="600">Peak Suppression</text>`);
   parts.push(`<text x="${xAt(target * 1.18).toFixed(1)}" y="${(yAt(-28) + 12).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="600">Rebound Surge</text>`);
 
-  const curEff = pgrSuppressionPct(currentGdd);
+  const curEff = pgrSuppressionPct(currentGdd, target);
   const cx = xAt(currentGdd);
   const cy = yAt(curEff);
   parts.push(`<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
@@ -2130,6 +2368,7 @@ function renderAll() {
   renderLogs();
   renderProgramTable();
   renderStockTable();
+  renderUndoButtons();
   updateHeaderSyncBadge(false);
   updateCalc();
 }
@@ -2149,7 +2388,9 @@ document.addEventListener("visibilitychange", () => {
     refreshGddCurveOnOpen();
   }
 });
-document.getElementById("calcDate").value = todayISO();
+const initToday = todayISO();
+document.getElementById("calcDate").value = initToday;
+document.getElementById("batchDate").value = initToday;
 function openGddTargetModal() {
   document.getElementById("gddTargetInput").value = state.gdd.target || 200;
   document.getElementById("gddTargetModal").classList.add("open");
@@ -2163,6 +2404,7 @@ function saveGddTarget() {
     alert("Enter a GDD target between 50 and 600.");
     return;
   }
+  pushUndoSnapshot("change GDD target");
   state.gdd.target = val;
   saveState();
   closeGddTargetModal();
