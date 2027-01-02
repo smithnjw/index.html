@@ -484,8 +484,9 @@
           <span id="gddEtaText">ETA: --</span>
         </div>
         <div class="sub" id="gddTargetText">Target: 200 GDD (base 10&deg;C) &bull; Last PGR: --</div>
+        <div class="sub" id="gddPlannedText" style="margin-top:2px;color:#7dd3fc;display:none;"></div>
         <div class="row" style="margin-top:10px;flex-wrap:nowrap;gap:6px;">
-          <button class="btn small primary" id="manualPgrBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Log PGR (Reset)</button>
+          <button class="btn small primary" id="manualPgrBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Log / Plan PGR</button>
           <button class="btn small" id="setGddTargetBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Set Target</button>
           <button class="btn small" id="refreshWeatherBtn" style="flex:1 1 auto;padding:5px 7px;font-size:0.75rem;white-space:nowrap;">Refresh Wx</button>
         </div>
@@ -517,6 +518,7 @@
           Above 0% = growth slowed by Astro 120 ME. Below 0% (shaded) = rebound, when turf grows faster than untreated grass.
         </div>
       </div>
+    </div>
 
     <div class="gdd-sub-grid">
       <div class="card">
@@ -599,7 +601,7 @@
 
         <div class="row" style="margin-top:10px;">
           <button class="btn primary" onclick="addCalcToBatch()">Add to Batch</button>
-          <button class="btn" onclick="logSingleCalc()">Log Application Now</button>
+          <button class="btn" id="logSingleCalcBtn" onclick="logSingleCalc()">Log Application Now</button>
         </div>
       </div>
 
@@ -611,7 +613,7 @@
         <label for="batchNotes">Batch / Application Notes</label>
         <input type="text" id="batchNotes" placeholder="e.g. Early calm morning, spot-checked clover" />
         <div class="row" style="margin-top:10px;">
-          <button class="btn primary" onclick="logBatch()">Log Entire Batch &amp; Deduct Stock</button>
+          <button class="btn primary" id="logBatchBtn" onclick="logBatch()">Log Entire Batch &amp; Deduct Stock</button>
           <button class="btn" onclick="sendBatchToReminders()" title="Send batch mix to Reminders" aria-label="Send batch mix to Reminders">&#128276; Reminder</button>
           <button class="btn" onclick="clearBatch()">Clear</button>
         </div>
@@ -723,7 +725,7 @@
 <!-- MANUAL PGR MODAL -->
 <div class="modal-backdrop" id="pgrModal">
   <div class="modal">
-    <h3>Log PGR Application</h3>
+    <h3>Log or Plan PGR Application</h3>
     <div class="seg-row">
       <button type="button" class="seg-btn active" id="pgrModePlannedBtn" onclick="setPgrModalMode('planned')">Planned PGR + Mix</button>
       <button type="button" class="seg-btn" id="pgrModeSoloBtn" onclick="setPgrModalMode('solo')">PGR Only</button>
@@ -745,13 +747,13 @@
     </div>
 
     <label for="pgrDate">Application Date</label>
-    <input type="date" id="pgrDate" />
+    <input type="date" id="pgrDate" onchange="updatePgrModalPreview()" />
     <label for="pgrNotes">Notes (optional)</label>
     <input type="text" id="pgrNotes" placeholder="e.g. Adjusted Astro to 15, kept Green Light + Root" />
     <div class="alert ok" id="pgrModalPreview">Total Astro 120 ME: 32.4 mL &bull; GDD resets to 0</div>
     <div class="row" style="margin-top:14px;justify-content:flex-end;">
       <button class="btn" onclick="closePgrModal()">Cancel</button>
-      <button class="btn primary" onclick="saveManualPgr()">Log &amp; Reset GDD</button>
+      <button class="btn primary" id="pgrSaveBtn" onclick="saveManualPgr()">Log &amp; Reset GDD</button>
     </div>
   </div>
 </div>
@@ -1032,23 +1034,110 @@ function renderUndoButtons() {
 function syncDateFromCalc() {
   const val = document.getElementById("calcDate").value;
   if (val) document.getElementById("batchDate").value = val;
+  updateActionDateLabels();
   updateCalc();
 }
 
 function syncDateFromBatch() {
   const val = document.getElementById("batchDate").value;
   if (val) document.getElementById("calcDate").value = val;
+  updateActionDateLabels();
   updateCalc();
 }
 
+function updateActionDateLabels() {
+  const t = todayISO();
+  const calcDate = document.getElementById("calcDate")?.value || t;
+  const batchDate = document.getElementById("batchDate")?.value || calcDate;
+  const singleBtn = document.getElementById("logSingleCalcBtn");
+  const batchBtn = document.getElementById("logBatchBtn");
+  if (singleBtn) {
+    singleBtn.textContent = calcDate > t ? `Plan for ${formatDateDM(calcDate)}` : "Log Application Now";
+  }
+  if (batchBtn) {
+    batchBtn.textContent = batchDate > t
+      ? `Plan Batch for ${formatDateDM(batchDate)} (Hold Reset)`
+      : "Log Entire Batch & Deduct Stock";
+  }
+}
+
+function getLatestCompletedPgrDate(beforeOrOnISO = todayISO()) {
+  const completedLogs = state.logs
+    .filter(l => l.productId === "astro" && l.date && l.date <= beforeOrOnISO)
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  if (completedLogs.length) return completedLogs[0].date;
+  if (state.gdd.lastPgrDate && state.gdd.lastPgrDate <= beforeOrOnISO) {
+    return state.gdd.lastPgrDate;
+  }
+  return "";
+}
+
+function getPlannedPgrDates(fromISO = todayISO()) {
+  const dates = new Set();
+  if (state.gdd.plannedPgrDate && state.gdd.plannedPgrDate > fromISO) {
+    dates.add(state.gdd.plannedPgrDate);
+  }
+  state.logs.forEach(l => {
+    if (l.productId === "astro" && l.date && l.date > fromISO) {
+      dates.add(l.date);
+    }
+  });
+  state.reminders.forEach(r => {
+    if (r.dueDate && r.dueDate > fromISO && Array.isArray(r.items) && r.items.some(it => it.productId === "astro")) {
+      dates.add(r.dueDate);
+    }
+  });
+  return [...dates].sort();
+}
+
+function promoteDuePlannedPgrIfNeeded() {
+  const t = todayISO();
+  const dueFutureLogs = state.logs
+    .filter(l => l.productId === "astro" && l.date && l.date <= t)
+    .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  let changed = false;
+
+  if (state.gdd.plannedPgrDate && state.gdd.plannedPgrDate <= t) {
+    if (!state.gdd.lastPgrDate || state.gdd.plannedPgrDate > state.gdd.lastPgrDate) {
+      state.gdd.lastPgrDate = state.gdd.plannedPgrDate;
+      state.gdd.lastSyncDate = "";
+      changed = true;
+    }
+    state.gdd.plannedPgrDate = "";
+    changed = true;
+  }
+
+  if (dueFutureLogs.length) {
+    const newestDue = dueFutureLogs[0].date;
+    if (!state.gdd.lastPgrDate || newestDue > state.gdd.lastPgrDate) {
+      state.gdd.lastPgrDate = newestDue;
+      state.gdd.lastSyncDate = "";
+      changed = true;
+    }
+  }
+
+  if (state.gdd.lastPgrDate && state.gdd.lastPgrDate > t) {
+    const fallback = getLatestCompletedPgrDate(t);
+    state.gdd.plannedPgrDate = state.gdd.lastPgrDate;
+    state.gdd.lastPgrDate = fallback;
+    state.gdd.lastSyncDate = "";
+    changed = true;
+  }
+
+  if (changed) saveState();
+}
+
 function recalcGddFromLastPgr() {
+  promoteDuePlannedPgrIfNeeded();
   const t = todayISO();
   const baseTemp = state.gdd.baseTemp || 10;
-  const lastPgr = state.gdd.lastPgrDate;
+  const lastPgr = getLatestCompletedPgrDate(t);
+  state.gdd.lastPgrDate = lastPgr;
+
   if (!lastPgr || lastPgr >= t) {
     state.gdd.accumulated = 0;
     state.gdd.lastSyncDate = t;
-    state.gdd.lastSyncStatus = `Reset (${formatDateDM(lastPgr || t)})`;
+    state.gdd.lastSyncStatus = lastPgr ? `Reset (${formatDateDM(lastPgr)})` : "Tracking";
     return;
   }
   if (allWeatherDays.length) {
@@ -1066,7 +1155,7 @@ function defaultState() {
   return {
     products: JSON.parse(JSON.stringify(DEFAULT_PRODUCTS)),
     reminders: JSON.parse(JSON.stringify(DEFAULT_REMINDERS)),
-    gdd: { accumulated: 142, target: 200, baseTemp: 10, lastPgrDate: "2026-12-03", lastSyncDate: "", lastSyncStatus: "Never synced", lastSyncedAt: 0 },
+    gdd: { accumulated: 142, target: 200, baseTemp: 10, lastPgrDate: "2026-12-03", plannedPgrDate: "", lastSyncDate: "", lastSyncStatus: "Never synced", lastSyncedAt: 0 },
     mowing: {
       front: { lastDate: "2026-12-19", scheduledDate: "", notes: "" },
       back:  { lastDate: "2026-12-19", scheduledDate: "", notes: "" }
@@ -1292,6 +1381,8 @@ function updatePgrModalPreview() {
   const area = ZONES[zoneKey].area;
   const rate = parseFloat(document.getElementById("pgrRate").value) || 0;
   const amt = ((rate * area) / 100).toFixed(1);
+  const dateVal = document.getElementById("pgrDate").value || todayISO();
+  const isFuture = dateVal > todayISO();
 
   const extraParts = [];
   if (pgrModalMode === "planned") {
@@ -1305,8 +1396,17 @@ function updatePgrModalPreview() {
     });
   }
   const extraTxt = extraParts.length ? ` + ${extraParts.join(" + ")}` : "";
-  document.getElementById("pgrModalPreview").innerHTML =
-    `Astro 120 ME: <strong>${amt} mL</strong>${escapeAttr(extraTxt)} (${ZONES[zoneKey].name}) &bull; GDD resets to <strong>0</strong>`;
+  const prevEl = document.getElementById("pgrModalPreview");
+  const saveBtn = document.getElementById("pgrSaveBtn");
+  if (isFuture) {
+    prevEl.className = "alert info";
+    prevEl.innerHTML = `Planned for <strong>${formatDayAndDate(dateVal)}</strong>: Astro 120 ME <strong>${amt} mL</strong>${escapeAttr(extraTxt)} &bull; Tracker stays at current GDD until ${formatDateDM(dateVal)}`;
+    if (saveBtn) saveBtn.textContent = "Plan PGR (Hold Reset)";
+  } else {
+    prevEl.className = "alert ok";
+    prevEl.innerHTML = `Astro 120 ME: <strong>${amt} mL</strong>${escapeAttr(extraTxt)} (${ZONES[zoneKey].name}) &bull; GDD resets to <strong>0</strong>`;
+    if (saveBtn) saveBtn.textContent = "Log & Reset GDD";
+  }
 }
 
 function saveManualPgr() {
@@ -1315,10 +1415,12 @@ function saveManualPgr() {
   const area = ZONES[zoneKey].area;
   const rate = parseFloat(document.getElementById("pgrRate").value) || 20;
   const dateVal = document.getElementById("pgrDate").value || todayISO();
+  const isFuture = dateVal > todayISO();
   const notes = document.getElementById("pgrNotes").value.trim();
   const amount = (rate * area) / 100;
 
   const extraNotes = [];
+  const planItems = [{ productId: "astro", rate }];
   if (pgrModalMode === "planned") {
     pgrModalExtraItems.forEach(it => {
       const p = state.products.find(x => x.id === it.productId);
@@ -1326,15 +1428,25 @@ function saveManualPgr() {
       const eAmt = (it.rate * area) / 100;
       applyProductLog(p.id, zoneKey, eAmt, dateVal, notes || `${it.rate} mL/100m²`);
       extraNotes.push(`${p.name} ${it.rate}`);
+      planItems.push({ productId: p.id, rate: it.rate });
     });
   }
 
   const combinedNote = [notes, extraNotes.length ? `mix: ${extraNotes.join(" + ")}` : ""].filter(Boolean).join(" • ");
   applyProductLog("astro", zoneKey, amount, dateVal, combinedNote || `${rate} mL/100m²`);
 
-  const pgrRem = getPlannedPgrReminder();
-  if (pgrRem && pgrRem.repeatDays > 0) {
-    pgrRem.dueDate = addDaysISO(dateVal, pgrRem.repeatDays);
+  if (isFuture) {
+    mirrorFutureMixToUpcoming(
+      `Planned PGR ${rate} mL/100m²${extraNotes.length ? " + mix" : ""} (${ZONES[zoneKey].name})`,
+      dateVal,
+      notes || `Resets GDD on ${formatDateDM(dateVal)}`,
+      planItems
+    );
+  } else {
+    const pgrRem = getPlannedPgrReminder();
+    if (pgrRem && pgrRem.repeatDays > 0) {
+      pgrRem.dueDate = addDaysISO(dateVal, pgrRem.repeatDays);
+    }
   }
 
   saveState();
@@ -1440,6 +1552,13 @@ function completeReminder(remId) {
       }
     });
   } else {
+    const hasAstro = Array.isArray(rem.items) && rem.items.some(it => it.productId === "astro");
+    if (hasAstro) {
+      state.gdd.lastPgrDate = t;
+      state.gdd.plannedPgrDate = "";
+      state.gdd.lastSyncDate = "";
+      recalcGddFromLastPgr();
+    }
     state.logs.unshift({
       id: "r_" + Date.now(),
       ts: Date.now(),
@@ -1510,6 +1629,7 @@ function loadReminderIntoBatch(remId) {
   }
   document.getElementById("batchNotes").value = rem.title;
   renderBatch();
+  updateActionDateLabels();
   document.querySelector('button.tab-btn[data-tab="mix"]').click();
 }
 
@@ -1517,10 +1637,24 @@ function renderGddAndDue() {
   const g = state.gdd;
   const pct = g.target > 0 ? (g.accumulated / g.target) * 100 : 0;
   const rem = Math.max(0, g.target - g.accumulated);
+  const t = todayISO();
+  const plannedDates = getPlannedPgrDates(t);
+  const nextPlannedPgr = plannedDates[0] || "";
+
   document.getElementById("gddCurrent").textContent = `${Math.round(g.accumulated)} GDD`;
   document.getElementById("gddPctText").textContent = `${Math.round(pct)}%`;
   document.getElementById("gddRemainingText").textContent = rem > 0 ? `${Math.round(rem)} GDD to target` : "Target reached";
   document.getElementById("gddTargetText").textContent = `Target: ${g.target} GDD (base 10°C) • Last PGR: ${formatDateDM(g.lastPgrDate)}`;
+  const plannedEl = document.getElementById("gddPlannedText");
+  if (plannedEl) {
+    if (nextPlannedPgr) {
+      plannedEl.style.display = "block";
+      plannedEl.textContent = `Planned PGR: ${formatDayAndDate(nextPlannedPgr)} (resets on date)`;
+    } else {
+      plannedEl.style.display = "none";
+      plannedEl.textContent = "";
+    }
+  }
   const cSpan = document.getElementById("gddCurveTargetSpan");
   if (cSpan) cSpan.textContent = g.target;
   const lSpan = document.getElementById("gddLegendTargetSpan");
@@ -1560,12 +1694,14 @@ function renderGddAndDue() {
     pill.className = "pill ok";
   }
 
-  const t = todayISO();
   const dueEl = document.getElementById("dueList");
   const headerAlerts = [];
 
   if (g.accumulated >= g.target) {
     headerAlerts.push(`<div class="alert warn"><span class="pill warn">PGR Due</span> Astro 120 ME reached ${Math.round(g.accumulated)}/${g.target} GDD.</div>`);
+  }
+  if (nextPlannedPgr) {
+    headerAlerts.push(`<div class="alert info"><span class="pill info">Planned PGR</span> Scheduled for ${formatDayAndDate(nextPlannedPgr)} — tracker stays at ${Math.round(g.accumulated)} GDD until then.</div>`);
   }
 
   const combinedTasks = [];
@@ -1723,12 +1859,16 @@ async function fetchForecast(syncGdd = false) {
     forecastDays = allWeatherDays.filter(day => day.date >= t).slice(0, 10);
 
     if (syncGdd) {
+      promoteDuePlannedPgrIfNeeded();
       const baseTemp = state.gdd.baseTemp || 10;
-      const sinceDate = state.gdd.lastSyncDate || state.gdd.lastPgrDate;
-      const newDays = allWeatherDays.filter(day => day.date > sinceDate && day.date <= t);
+      const lastCompletedPgr = getLatestCompletedPgrDate(t);
+      state.gdd.lastPgrDate = lastCompletedPgr;
+      const sinceDate = state.gdd.lastSyncDate || lastCompletedPgr;
+      const newDays = sinceDate ? allWeatherDays.filter(day => day.date > sinceDate && day.date <= t) : [];
       const added = newDays.reduce((sum, day) => sum + calcDailyGdd(day.tmin, day.tmax, baseTemp), 0);
-      if (!state.gdd.lastSyncDate) {
-        state.gdd.accumulated = +added.toFixed(1);
+      if (!state.gdd.lastSyncDate && lastCompletedPgr) {
+        const fromLast = allWeatherDays.filter(day => day.date > lastCompletedPgr && day.date <= t);
+        state.gdd.accumulated = +fromLast.reduce((sum, day) => sum + calcDailyGdd(day.tmin, day.tmax, baseTemp), 0).toFixed(1);
       } else if (added > 0) {
         state.gdd.accumulated = +(state.gdd.accumulated + added).toFixed(1);
       }
@@ -1757,6 +1897,7 @@ async function fetchForecast(syncGdd = false) {
       };
     });
     if (syncGdd) {
+      promoteDuePlannedPgrIfNeeded();
       const baseTemp = state.gdd.baseTemp || 10;
       const estToday = calcDailyGdd(forecastDays[0].tmin, forecastDays[0].tmax, baseTemp);
       state.gdd.accumulated = +(state.gdd.accumulated + estToday).toFixed(1);
@@ -1788,7 +1929,8 @@ function renderForecastGrid() {
   const baseTemp = Number(state.gdd.baseTemp ?? 10);
   const targetGdd = Number(state.gdd.target) || 200;
   const warnGdd = Math.round(targetGdd * 0.925);
-  const startDate = state.gdd.lastPgrDate || "";
+  const startDate = getLatestCompletedPgrDate(todayISO());
+  const plannedDates = new Set(getPlannedPgrDates(todayISO()));
   const today = todayISO();
   let runningGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
 
@@ -1822,6 +1964,10 @@ function renderForecastGrid() {
       : "";
 
     const plannedTags = [];
+    if (plannedDates.has(day.date)) {
+      plannedTags.push(`<span class="pill info" style="display:block;margin-top:4px;white-space:normal;">&#9200; Planned PGR (Reset)</span>`);
+      runningGdd = 0;
+    }
     if (state.mowing.front.scheduledDate === day.date) {
       plannedTags.push(`<span class="pill warn" style="display:block;margin-top:4px;white-space:normal;">&#9986; Mow Front</span>`);
     }
@@ -1882,12 +2028,16 @@ function updateCalc() {
   const area = ZONES[zoneKey].area;
   const rate = parseFloat(document.getElementById("calcRate").value) || 0;
   const dateVal = document.getElementById("calcDate").value || todayISO();
+  const isFuture = dateVal > todayISO();
 
   const amount = (rate * area) / 100;
   document.getElementById("calcSummary").innerHTML =
     `<strong>${ZONES[zoneKey].name} (${area}m&sup2;):</strong> Apply <strong>${amount.toFixed(1)} ${p.unit}</strong> of ${p.name}.`;
 
   const alerts = [];
+  if (isFuture && p.kind === "pgr") {
+    alerts.push({ cls: "info", text: `Future PGR date (${formatDayAndDate(dateVal)}): tracker stays at ${Math.round(state.gdd.accumulated)} GDD until that date.` });
+  }
   const dow = new Date(dateVal + "T00:00:00").getDay();
   const isWaterDay = WATERING_DAYS.includes(dow);
 
@@ -1982,14 +2132,22 @@ function renderBatch() {
 function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
   const p = state.products.find(x => x.id === productId);
   if (!p) return;
+  const t = todayISO();
+  const isFuture = dateVal > t;
   p.stock = Math.max(0, +(p.stock - amount).toFixed(1));
   if (p.kind === "pgr") {
-    const newerPgr = state.logs.find(l => l.productId === productId && l.date > dateVal);
-    if (!newerPgr) {
-      state.gdd.lastPgrDate = dateVal;
-      state.gdd.lastSyncDate = "";
-      state.gdd.accumulated = 0;
-      recalcGddFromLastPgr();
+    if (isFuture) {
+      if (!state.gdd.plannedPgrDate || dateVal < state.gdd.plannedPgrDate) {
+        state.gdd.plannedPgrDate = dateVal;
+      }
+    } else {
+      const newerPgr = state.logs.find(l => l.productId === productId && l.date > dateVal && l.date <= t);
+      if (!newerPgr) {
+        state.gdd.lastPgrDate = dateVal;
+        state.gdd.lastSyncDate = "";
+        state.gdd.accumulated = 0;
+        recalcGddFromLastPgr();
+      }
     }
   }
   state.logs.unshift({
@@ -2001,7 +2159,7 @@ function applyProductLog(productId, zoneKey, amount, dateVal, notes) {
     productId,
     amount,
     unit: p.unit,
-    summary: `${p.name} ${amount.toFixed(1)} ${p.unit}${notes ? " (" + notes + ")" : ""}`
+    summary: `${isFuture ? "[Planned] " : ""}${p.name} ${amount.toFixed(1)} ${p.unit}${notes ? " (" + notes + ")" : ""}`
   });
 }
 
@@ -2042,9 +2200,20 @@ function logBatch() {
 
 function deleteLog(id) {
   pushUndoSnapshot("delete log entry");
+  const removed = state.logs.find(l => l.id === id);
   state.logs = state.logs.filter(l => l.id !== id);
+  if (removed && removed.productId === "astro") {
+    const t = todayISO();
+    const remainingFuture = state.logs
+      .filter(l => l.productId === "astro" && l.date > t)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    state.gdd.plannedPgrDate = remainingFuture[0]?.date || "";
+    state.gdd.lastPgrDate = getLatestCompletedPgrDate(t);
+    state.gdd.lastSyncDate = "";
+    recalcGddFromLastPgr();
+  }
   saveState();
-  renderLogs();
+  renderAll();
 }
 
 function renderLogs() {
@@ -2137,6 +2306,7 @@ function exportJson() {
 function exportScriptableJson() {
   const payload = {
     lastPgrDate: state.gdd.lastPgrDate,
+    plannedPgrDate: state.gdd.plannedPgrDate || "",
     accumulated: state.gdd.accumulated,
     target: state.gdd.target,
     baseTemp: state.gdd.baseTemp,
@@ -2158,6 +2328,7 @@ function importJson(ev) {
     try {
       const parsed = JSON.parse(reader.result);
       state = Object.assign(defaultState(), parsed);
+      promoteDuePlannedPgrIfNeeded();
       saveState();
       populateProductSelect();
       renderAll();
@@ -2229,12 +2400,13 @@ function renderGddCurveSvg() {
   const tIso = todayISO();
   const currentGdd = Math.max(0, Number(state.gdd.accumulated) || 0);
 
-  // Find last PGR log (for date & rate)
+  // Anchor to last COMPLETED PGR (<= today) so future planned PGR does not reset the curve early
   const pgrLogs = state.logs
-    .filter(l => l.productId === "astro")
+    .filter(l => l.productId === "astro" && l.date && l.date <= tIso)
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   const lastLog = pgrLogs[0] || null;
-  const startDate = state.gdd.lastPgrDate || (lastLog && lastLog.date) || addDaysISO(tIso, -14);
+  const startDate = getLatestCompletedPgrDate(tIso) || (lastLog && lastLog.date) || addDaysISO(tIso, -14);
+  const plannedDates = getPlannedPgrDates(tIso);
 
   let appliedRate = 20;
   if (lastLog) {
@@ -2249,30 +2421,24 @@ function renderGddCurveSvg() {
     ? Number(lastLog.amount).toFixed(1)
     : ((appliedRate * ZONES.total.area) / 100).toFixed(1);
 
-  // Smooth bell-shaped suppression curve peaking ~38-42% around 28% of target GDD,
-  // crossing 0% at target GDD, dipping into rebound (~-13%), then recovering back to 0%
   const peakMax = Math.min(48, Math.max(30, 26 + appliedRate * 0.65));
   function suppressionAtGdd(g) {
     const r = Math.max(0, g) / target;
     if (r <= 0.28) {
       const u = r / 0.28;
-      // Smooth ease-out rise from 0% to peakMax
       return peakMax * Math.sin((u * Math.PI) / 2);
     }
     if (r <= 1.0) {
       const u = (r - 0.28) / 0.72;
-      // Smooth cosine decay from peakMax down to 0% at target GDD
       return peakMax * Math.cos((u * Math.PI) / 2);
     }
     if (r <= 1.85) {
       const u = (r - 1.0) / 0.85;
-      // Smooth rebound dip below 0% (-13.5% max) and gradual recovery back to 0%
       return -13.5 * Math.sin(u * Math.PI);
     }
     return 0;
   }
 
-  // Build daily timeline: startDate -> Today (recorded) -> Forecast -> Long-term average tail
   const series = [];
   const histDays = allWeatherDays.filter(d => d.date >= startDate && d.date <= tIso);
 
@@ -2289,7 +2455,6 @@ function renderGddCurveSvg() {
         seg: "recorded"
       });
     });
-    // Anchor Today's cumulative GDD to synced state.gdd.accumulated
     const lastHistGdd = series[series.length - 1].gdd;
     if (series.length > 1 && lastHistGdd > 0) {
       const ratio = currentGdd / lastHistGdd;
@@ -2313,22 +2478,25 @@ function renderGddCurveSvg() {
     }
   }
 
-  // Forecast days (solid blue)
   let runGdd = currentGdd;
   const fcSorted = [...forecastDays].filter(d => d.date > tIso).sort((a, b) => a.date.localeCompare(b.date));
   fcSorted.forEach(d => {
     const daily = calcDailyGdd(d.tmin, d.tmax, baseTemp);
-    runGdd += daily;
+    if (plannedDates.includes(d.date)) {
+      runGdd = 0;
+    } else {
+      runGdd += daily;
+    }
     series.push({
       date: d.date,
       gdd: +runGdd.toFixed(1),
       dailyGdd: +daily.toFixed(1),
-      source: "Forecast",
-      seg: "forecast"
+      source: plannedDates.includes(d.date) ? "Forecast (Planned PGR reset)" : "Forecast",
+      seg: "forecast",
+      plannedReset: plannedDates.includes(d.date)
     });
   });
 
-  // Long-term average tail (dashed) until rebound returns cleanly to 0% (~1.95 * target GDD)
   const avgDailyGdd = fcSorted.length
     ? Math.max(5, fcSorted.reduce((s, d) => s + calcDailyGdd(d.tmin, d.tmax, baseTemp), 0) / fcSorted.length)
     : 15;
@@ -2348,12 +2516,10 @@ function renderGddCurveSvg() {
     guard++;
   }
 
-  // Compute suppression % for every day
   series.forEach(pt => {
     pt.supp = +suppressionAtGdd(pt.gdd).toFixed(1);
   });
 
-  // Update summary header text above chart
   const peakPt = series.reduce((best, p) => (p.supp > best.supp ? p : best), series[0]);
   const reapplyPt = series.find((p, i) => i > 0 && p.gdd >= target) || series[series.length - 1];
   const controlDays = Math.max(1, daysBetween(startDate, reapplyPt.date));
@@ -2361,13 +2527,13 @@ function renderGddCurveSvg() {
   const topEl = document.getElementById("gddCurveSummaryTop");
   const subEl = document.getElementById("gddCurveSummarySub");
   if (topEl) {
-    topEl.textContent = `Last application ${formatDayAndDate(startDate)} at ${appliedRate} mL/100m² (${appliedTotalMl} mL total)`;
+    const plannedNote = plannedDates.length ? ` &bull; <span style="color:#7dd3fc;">Planned reset: ${formatDayAndDate(plannedDates[0])}</span>` : "";
+    topEl.innerHTML = `Last application ${formatDayAndDate(startDate)} at ${appliedRate} mL/100m² (${appliedTotalMl} mL total)${plannedNote}`;
   }
   if (subEl) {
     subEl.innerHTML = `Peak ~${Math.round(peakPt.supp)}% around ${formatDayAndDate(peakPt.date)} &bull; <span style="color:#fde68a;">Control lasts ~${controlDays} days (${target} GDD) &rarr; reapply around ${formatDayAndDate(reapplyPt.date)}</span>`;
   }
 
-  // SVG Layout
   const W = 760, H = 280;
   const padL = 22, padR = 44, padT = 26, padB = 34;
   const plotW = W - padL - padR;
@@ -2381,10 +2547,8 @@ function renderGddCurveSvg() {
   const pts = series.map((p, i) => ({ ...p, i, x: xAt(i), y: yAt(p.supp) }));
   const parts = [];
 
-  // Rebound zone shading below 0% (soft red tint)
   parts.push(`<rect x="${padL}" y="${yZero.toFixed(1)}" width="${plotW}" height="${(padT + plotH - yZero).toFixed(1)}" fill="rgba(239,68,68,0.08)" />`);
 
-  // Horizontal grid lines (-20% to 60%, right-hand Y-axis labels like reference)
   [60, 50, 40, 30, 20, 10, 0, -10, -20].forEach(val => {
     const y = yAt(val);
     const isZero = val === 0;
@@ -2392,7 +2556,6 @@ function renderGddCurveSvg() {
     parts.push(`<text x="${W - padR + 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" fill="#9fb2a5" font-size="9.5" font-family="ui-monospace,monospace">${val}%</text>`);
   });
 
-  // Helper to build smooth SVG cubic path through points
   function smoothPath(points) {
     if (points.length < 2) return "";
     let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
@@ -2410,7 +2573,6 @@ function renderGddCurveSvg() {
     return d;
   }
 
-  // Split points into continuous overlapping segments: recorded -> forecast -> longterm
   const todayIdx = pts.findIndex(p => p.date >= tIso);
   const splitToday = todayIdx === -1 ? pts.length - 1 : todayIdx;
   const fcEndIdx = pts.reduce((last, p, idx) => (p.seg === "forecast" ? idx : last), splitToday);
@@ -2419,7 +2581,6 @@ function renderGddCurveSvg() {
   const fcPts = pts.slice(splitToday, fcEndIdx + 1);
   const ltPts = pts.slice(fcEndIdx);
 
-  // 1. Recorded weather (green fill + solid green stroke)
   if (recPts.length > 1) {
     const recLine = smoothPath(recPts);
     const recArea = `${recLine} L${recPts[recPts.length - 1].x.toFixed(1)},${yZero.toFixed(1)} L${recPts[0].x.toFixed(1)},${yZero.toFixed(1)} Z`;
@@ -2427,7 +2588,6 @@ function renderGddCurveSvg() {
     parts.push(`<path d="${recLine}" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round" />`);
   }
 
-  // 2. Forecast window (blue fill + solid blue stroke)
   if (fcPts.length > 1) {
     const fcLine = smoothPath(fcPts);
     const fcArea = `${fcLine} L${fcPts[fcPts.length - 1].x.toFixed(1)},${yZero.toFixed(1)} L${fcPts[0].x.toFixed(1)},${yZero.toFixed(1)} Z`;
@@ -2435,18 +2595,15 @@ function renderGddCurveSvg() {
     parts.push(`<path d="${fcLine}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" />`);
   }
 
-  // 3. Long-term average rebound tail (dashed slate stroke)
   if (ltPts.length > 1) {
     const ltLine = smoothPath(ltPts);
     parts.push(`<path d="${ltLine}" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="4,4" stroke-linecap="round" />`);
   }
 
-  // Application dot + rate badge at start
   const appPt = pts[0];
   parts.push(`<circle cx="${appPt.x.toFixed(1)}" cy="${appPt.y.toFixed(1)}" r="4.5" fill="#22c55e" stroke="#0f1712" stroke-width="1.8" />`);
   parts.push(`<text x="${(appPt.x + 6).toFixed(1)}" y="${(appPt.y - 6).toFixed(1)}" fill="#86efac" font-size="9.5" font-weight="700">${appliedRate} mL</text>`);
 
-  // Vertical dashed line: Today
   const todayPt = pts[splitToday];
   if (todayPt) {
     parts.push(`<line x1="${todayPt.x.toFixed(1)}" y1="${padT}" x2="${todayPt.x.toFixed(1)}" y2="${padT + plotH}" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="3,3" />`);
@@ -2454,7 +2611,11 @@ function renderGddCurveSvg() {
     parts.push(`<text x="${todayPt.x.toFixed(1)}" y="${padT - 8}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">Today</text>`);
   }
 
-  // Vertical dashed line: Reapply (target GDD / 0% crossing)
+  pts.filter(p => p.plannedReset).forEach(pp => {
+    parts.push(`<line x1="${pp.x.toFixed(1)}" y1="${padT}" x2="${pp.x.toFixed(1)}" y2="${padT + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="3,3" />`);
+    parts.push(`<text x="${pp.x.toFixed(1)}" y="${padT - 8}" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="700">Plan PGR</text>`);
+  });
+
   const reapIdx = pts.findIndex((p, i) => i > 0 && p.gdd >= target);
   if (reapIdx !== -1) {
     const rp = pts[reapIdx];
@@ -2462,7 +2623,6 @@ function renderGddCurveSvg() {
     parts.push(`<text x="${rp.x.toFixed(1)}" y="${padT - 8}" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700">Reapply</text>`);
   }
 
-  // X-axis date ticks (evenly spaced every ~7 days)
   const tickStep = Math.max(1, Math.round(pts.length / 5));
   for (let i = 0; i < pts.length; i += tickStep) {
     const p = pts[i];
@@ -2471,7 +2631,6 @@ function renderGddCurveSvg() {
     parts.push(`<text x="${p.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#9fb2a5" font-size="9.5">${lbl}</text>`);
   }
 
-  // Interactive hover/touch crosshair + tooltip
   parts.push(`<line id="gddHoverLine" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2,2" style="display:none;" />`);
   parts.push(`<circle id="gddHoverDot" cx="0" cy="0" r="5" fill="#4ade80" stroke="#0f1712" stroke-width="2" style="display:none;" />`);
 
@@ -2531,6 +2690,7 @@ function renderGddCurveSvg() {
 }
 
 function renderAll() {
+  promoteDuePlannedPgrIfNeeded();
   renderMowingCards();
   renderGddAndDue();
   renderForecastGrid();
@@ -2541,6 +2701,7 @@ function renderAll() {
   renderStockTable();
   renderUndoButtons();
   updateHeaderSyncBadge(false);
+  updateActionDateLabels();
   updateCalc();
 }
 function refreshGddCurveOnOpen() {
